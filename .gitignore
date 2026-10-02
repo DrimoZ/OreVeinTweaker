@@ -24,8 +24,6 @@ run
 # Files from Forge MDK
 forge*changelog.txt
 
-
-# NeoForge
+run-1.20.1
 run-data
 repo
-src/generated/**/.cache
