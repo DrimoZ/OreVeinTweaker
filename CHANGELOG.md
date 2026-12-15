@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0 (in progress)
+
+- **`strip` clears the whole height of the world by default.** `[strip] max_y` used to be 64, so dirt
+  and grass added to the `remove` list were never cleared. **An existing config keeps 64**: set
+  `max_y = 2031` (cut to the top of the world) to get the new default.
+- The end message and `strip list` give the Y range actually cleared in your dimension.
+
 ## 1.3.0
 
 - **Census totals for a group of ores.** `census ore <part of a name>` and the export page's search box

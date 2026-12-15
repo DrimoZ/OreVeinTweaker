@@ -363,9 +363,11 @@ final class Strip {
     private static int status(CommandSourceStack src) {
         show(src, "keep", VeinConfig.STRIP_KEEP);
         show(src, "remove", VeinConfig.STRIP_REMOVE);
+        // The range this dimension actually gets, not the config's raw -2032..2031.
+        int[] y = heights(src.getLevel(), null, null);
         src.sendSuccess(() -> Component.literal("Also kept: " + String.join(", ", builtIns())
-                + ". Y " + VeinConfig.STRIP_MIN_Y.get() + " to " + VeinConfig.STRIP_MAX_Y.get()
-                + ", radius " + defaultRadius() + ".").withStyle(ChatFormatting.GRAY), false);
+                + ". Y " + y[0] + " to " + (y[1] - 1) + " here, radius " + defaultRadius() + ".")
+                .withStyle(ChatFormatting.GRAY), false);
         return 1;
     }
 
@@ -380,13 +382,18 @@ final class Strip {
 
     // ---------------------------------------------------------------- the run
 
+    /** {lowest Y, highest Y + 1}: the run's or the config's range, cut to the dimension's. */
+    private static int[] heights(ServerLevel level, Integer minY, Integer maxY) {
+        return new int[]{Math.max(minY != null ? minY : VeinConfig.STRIP_MIN_Y.get(), level.getMinBuildHeight()),
+                Math.min((maxY != null ? maxY : VeinConfig.STRIP_MAX_Y.get()) + 1, level.getMaxBuildHeight())};
+    }
+
     /** `only` null = the config's rules; otherwise only those blocks go, whatever they are. */
     private static int run(CommandSourceStack src, int radius, Integer minY, Integer maxY, BlockSet only)
             throws CommandSyntaxException {
         if (job != null) throw error("A strip is already running: /oreveintweaker strip cancel stops it");
-        ServerLevel level = src.getLevel();
-        int lo = Math.max(minY != null ? minY : VeinConfig.STRIP_MIN_Y.get(), level.getMinBuildHeight());
-        int hi = Math.min((maxY != null ? maxY : VeinConfig.STRIP_MAX_Y.get()) + 1, level.getMaxBuildHeight());
+        int[] y = heights(src.getLevel(), minY, maxY);
+        int lo = y[0], hi = y[1];
         if (lo >= hi) throw error("Nothing to clear between Y " + lo + " and " + (hi - 1) + " in this dimension");
 
         List<String> unknown = new ArrayList<>();
@@ -471,7 +478,7 @@ final class Strip {
         Job j = job;
         job = null;
         String text = (cancelled ? "Cancelled after " + j.next + " of " + j.total + " chunks: " : "Stripped ")
-                + String.format("%,d", j.removed) + " blocks";
+                + String.format("%,d", j.removed) + " blocks (Y " + j.minY + " to " + (j.maxY - 1) + ")";
         LogUtils.getLogger().info("[{}] {} {} ({} chunks)", OreVeinTweaker.MOD_ID, j.src.getTextName(), text, j.next);
         j.src.sendSuccess(() -> Component.literal(text), true);
     }
