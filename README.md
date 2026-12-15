@@ -388,8 +388,9 @@ and storage blocks, and bedrock: the veins are left floating, easy to see and to
 meant for a throwaway test world:
 
 - **It cannot be undone**, and it takes anything built in the range with it.
-- The radius is in chunks, 0 to 16 (default 2). The height range defaults to the bottom of the world up
-  to Y 64; both are set in `[strip]` and can be given for one run.
+- The radius is in chunks, 0 to 16 (default 2). The height range defaults to the whole height of the
+  world; both ends are set in `[strip]` and can be given for one run. The end message and `strip list`
+  give the range actually cleared in your dimension.
 - It works a few chunks per tick, so the server keeps running: a progress bar (percentage, blocks removed,
   time left) is on the action bar, and `/oreveintweaker strip cancel` stops it.
 

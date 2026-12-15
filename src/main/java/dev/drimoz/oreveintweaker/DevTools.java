@@ -33,7 +33,6 @@ import java.util.concurrent.atomic.LongAdder;
  */
 public final class DevTools {
     public static final boolean ENABLED = !FMLLoader.isProduction();
-    private static final int STRIP_MAX_Y = 64;
 
     // Vanilla vein block -> stats. Written from worldgen threads.
     private static final Map<Block, Stat> STATS = new ConcurrentHashMap<>();
