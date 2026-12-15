@@ -33,7 +33,10 @@ public final class VeinConfig {
                        ForgeConfigSpec.DoubleValue rawBlockAmount,
                        ForgeConfigSpec.ConfigValue<String> ore,
                        ForgeConfigSpec.ConfigValue<String> rawBlock,
-                       ForgeConfigSpec.ConfigValue<String> filler) {}
+                       ForgeConfigSpec.ConfigValue<String> filler,
+                       ForgeConfigSpec.ConfigValue<List<? extends String>> dimensions,
+                       ForgeConfigSpec.ConfigValue<List<? extends String>> biomes,
+                       ForgeConfigSpec.ConfigValue<List<? extends String>> exceptBiomes) {}
 
     public record Extra(Vein vein, ForgeConfigSpec.IntValue minY, ForgeConfigSpec.IntValue maxY) {}
 
@@ -119,7 +122,15 @@ public final class VeinConfig {
                 blockId(b.comment("Block used as the vein's ore. Any block id, from any mod.",
                         "Several blocks make a palette: \"minecraft:copper_ore*3, create:zinc_ore\" is 3 copper for 1 zinc."), "ore", ore),
                 blockId(b.comment("Block used as the vein's raw ore block (a palette works here too)."), "raw_block", raw),
-                blockId(b.comment("Block the ore sits in (a palette works here too)."), "filler", filler));
+                blockId(b.comment("Block the ore sits in (a palette works here too)."), "filler", filler),
+                b.comment("Dimensions the vein generates in, by id, or [\"*\"] for every one.",
+                                "Empty = where vanilla makes its large veins (the Overworld).")
+                        .defineListAllowEmpty("dimensions", List.of(), o -> VeinRules.Bounds.valid(o, true)),
+                b.comment("Biomes the vein generates in, by id or #tag: [\"minecraft:desert\", \"#minecraft:is_badlands\"].",
+                                "Underground, the biome is the one F3 shows there (often a cave biome). Empty = every biome.")
+                        .defineListAllowEmpty("biomes", List.of(), o -> VeinRules.Bounds.valid(o, false)),
+                b.comment("Biomes the vein never generates in, by id or #tag. Wins over `biomes`. Empty = none.")
+                        .defineListAllowEmpty("except_biomes", List.of(), o -> VeinRules.Bounds.valid(o, false)));
     }
 
     private static ForgeConfigSpec.ConfigValue<String> blockId(ForgeConfigSpec.Builder b, String key, String def) {

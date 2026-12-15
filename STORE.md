@@ -152,6 +152,8 @@ Shorter recipes, every option in detail and how precise the numbers are:
 - **Normal iron and copper ore?** Untouched - only the large veins.
 - **Other dimensions?** Vanilla's copper and iron veins are Overworld only; new veins go in any
   dimension you list, the Nether, the End and modded ones included.
+- **Only in some biomes?** `biomes` and `except_biomes`, by id or tag, for every vein, copper and iron
+  included.
 - **Dynamic Ore Veins?** It replaces the same generator: use one or the other.
 - **Modpacks?** Yes, no need to ask. Credit appreciated, never required.
 
