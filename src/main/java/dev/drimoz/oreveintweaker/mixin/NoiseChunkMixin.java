@@ -1,7 +1,7 @@
 package dev.drimoz.oreveintweaker.mixin;
 
 import dev.drimoz.oreveintweaker.VeinRules;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -33,8 +33,8 @@ public abstract class NoiseChunkMixin {
                                                 NoiseGeneratorSettings settings, Aquifer.FluidPicker fluids, Blender blender,
                                                 CallbackInfoReturnable<NoiseChunk> cir) {
         // A chunk being generated holds its ServerLevel; anything else (a height query) has no dimension.
-        ResourceLocation dim = ((ChunkAccessAccessor) chunk).oreveintweaker$level() instanceof Level level
-                ? level.dimension().location() : null;
+        Identifier dim = ((ChunkAccessAccessor) chunk).oreveintweaker$level() instanceof Level level
+                ? level.dimension().identifier() : null;
         NoiseChunk.BlockStateFiller extras = VeinRules.extrasFor(dim, settings.oreVeinsEnabled(), state);
         if (extras == null) return; // no new vein in this dimension: the chunk is exactly vanilla's
         NoiseChunkMixin self = (NoiseChunkMixin) (Object) cir.getReturnValue();

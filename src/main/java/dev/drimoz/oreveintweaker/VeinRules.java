@@ -6,7 +6,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.NoiseChunk;
 import net.minecraft.world.level.levelgen.Noises;
@@ -101,7 +101,7 @@ public final class VeinRules {
          * @param dim null when the chunk's level is unknown (height queries for structures, never a
          *            chunk that is kept): only the default "where vanilla veins are" applies then
          */
-        boolean in(@Nullable ResourceLocation dim, boolean vanillaVeins) {
+        boolean in(@Nullable Identifier dim, boolean vanillaVeins) {
             if (dims == null) return vanillaVeins;
             return dim != null && (dims.contains("*") || dims.contains(dim.toString()));
         }
@@ -200,7 +200,7 @@ public final class VeinRules {
      * @param vanillaVeins whether this dimension's noise settings generate vanilla's large veins
      */
     @Nullable
-    public static NoiseChunk.BlockStateFiller extrasFor(@Nullable ResourceLocation dim, boolean vanillaVeins, RandomState state) {
+    public static NoiseChunk.BlockStateFiller extrasFor(@Nullable Identifier dim, boolean vanillaVeins, RandomState state) {
         Rules r = rules;
         if (r == null) return null;
         List<Extra> here = r.extras().stream().filter(e -> e.in(dim, vanillaVeins)).toList();

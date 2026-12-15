@@ -4,7 +4,7 @@ import com.electronwill.nightconfig.core.Config;
 import com.electronwill.nightconfig.core.file.FileConfig;
 import com.electronwill.nightconfig.toml.TomlFormat;
 import com.mojang.logging.LogUtils;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.fml.loading.FMLPaths;
 
 import java.io.IOException;
@@ -141,11 +141,11 @@ final class VeinFiles {
         List<String> out = new ArrayList<>();
         for (Object o : raw) {
             String s = String.valueOf(o).trim();
-            if (!s.equals("*") && ResourceLocation.tryParse(s) == null) {
+            if (!s.equals("*") && Identifier.tryParse(s) == null) {
                 throw new IllegalArgumentException("dimensions: '" + s + "' is not a dimension id like \"minecraft:the_nether\"");
             }
             // "the_nether" alone means minecraft's, like everywhere else in the game.
-            out.add(s.equals("*") ? s : ResourceLocation.tryParse(s).toString());
+            out.add(s.equals("*") ? s : Identifier.tryParse(s).toString());
         }
         if (out.isEmpty()) throw new IllegalArgumentException("dimensions is empty: leave it out, or list at least one");
         return out;

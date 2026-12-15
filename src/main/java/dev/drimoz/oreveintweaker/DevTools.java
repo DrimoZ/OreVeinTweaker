@@ -136,7 +136,7 @@ public final class DevTools {
         String spec = System.getenv("OVT_DIMTEST");
         if (spec == null || spec.isBlank()) return;
         java.util.List<Block> blocks = java.util.Arrays.stream(spec.split(","))
-                .map(s -> BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.tryParse(s.trim()))).toList();
+                .map(s -> BuiltInRegistries.BLOCK.getValue(net.minecraft.resources.Identifier.tryParse(s.trim()))).toList();
         for (ServerLevel level : event.getServer().getAllLevels()) {
             // The End's land is the main island; elsewhere, far from spawn so the chunks are new.
             int c0 = level.dimension() == net.minecraft.world.level.Level.END ? -2 : 3000;
@@ -148,7 +148,7 @@ public final class DevTools {
             for (int cx = c0; cx < c0 + 8; cx++) {
                 for (int cz = c0; cz < c0 + 8; cz++) {
                     var chunk = level.getChunk(cx, cz);
-                    for (int y = level.getMinBuildHeight(); y < level.getMaxBuildHeight(); y++) {
+                    for (int y = level.getMinY(); y <= level.getMaxY(); y++) {
                         for (int x = 0; x < 16; x++) {
                             for (int z = 0; z < 16; z++) {
                                 Block b = chunk.getBlockState(pos.set((cx << 4) + x, y, (cz << 4) + z)).getBlock();
@@ -162,7 +162,7 @@ public final class DevTools {
                     }
                 }
             }
-            StringBuilder line = new StringBuilder("[" + OreVeinTweaker.MOD_ID + "] dimtest " + level.dimension().location() + ":");
+            StringBuilder line = new StringBuilder("[" + OreVeinTweaker.MOD_ID + "] dimtest " + level.dimension().identifier() + ":");
             for (int i = 0; i < blocks.size(); i++) {
                 line.append(' ').append(BuiltInRegistries.BLOCK.getKey(blocks.get(i)).getPath()).append('=').append(count[i]);
                 if (count[i] > 0) line.append(" (Y ").append(lo[i]).append("..").append(hi[i]).append(')');
