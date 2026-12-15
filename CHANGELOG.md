@@ -6,6 +6,13 @@
   and grass added to the `remove` list were never cleared. **An existing config keeps 64**: set
   `max_y = 2031` (cut to the top of the world) to get the new default.
 - The end message and `strip list` give the Y range actually cleared in your dimension.
+- **`/oreveintweaker reload` reports every vein**: copper, iron, the slots and each file, with its
+  settings, and the blocks it could not find (a typo, a mod not installed), which used to show only
+  in the log. The same report goes to the log at start, once (it was printed twice).
+- **`_example.toml` is rewritten at every start**, so it always lists the options of the installed
+  version (it was only written once, when the folder was created).
+- The `[extra_N]` slots of the config are kept for old configs, but newer options only go to vein files:
+  their comment and the reload report say so.
 
 ## 1.3.0
 

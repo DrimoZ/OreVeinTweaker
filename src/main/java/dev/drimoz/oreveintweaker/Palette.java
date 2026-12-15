@@ -1,6 +1,5 @@
 package dev.drimoz.oreveintweaker;
 
-import com.mojang.logging.LogUtils;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
@@ -19,13 +18,27 @@ public final class Palette {
     private final BlockState[] states;
     private final double[] cumulative; // running weight total, last = total
     private final double total;
+    private final List<String> unknown;
+    private final String fallback;
 
-    private Palette(List<BlockState> states, List<Double> weights) {
+    private Palette(List<BlockState> states, List<Double> weights, List<String> unknown, String fallback) {
+        this.unknown = List.copyOf(unknown);
+        this.fallback = fallback;
         this.states = states.toArray(new BlockState[0]);
         this.cumulative = new double[weights.size()];
         double sum = 0;
         for (int i = 0; i < cumulative.length; i++) cumulative[i] = sum += weights.get(i);
         this.total = sum;
+    }
+
+    /** The entries that named no block of this game (a typo, a mod not installed), for /oreveintweaker reload. */
+    public List<String> unknown() {
+        return unknown;
+    }
+
+    /** The block used instead when no entry was known, else null. */
+    public String fallback() {
+        return fallback;
     }
 
     public BlockState pick(RandomSource random) {
@@ -44,10 +57,14 @@ public final class Palette {
         return true;
     }
 
-    /** Unknown blocks are skipped with a warning; if none is left, {@code fallback} is the whole palette. */
+    /**
+     * Unknown blocks are skipped and listed in {@link #unknown()}, which the reload report shows; if none is
+     * left, {@code fallback} is the whole palette.
+     */
     public static Palette parse(String spec, Block fallback) {
         List<BlockState> states = new ArrayList<>();
         List<Double> weights = new ArrayList<>();
+        List<String> unknown = new ArrayList<>();
         for (String entry : spec.split(",")) {
             Entry e = parseEntry(entry.trim());
             var block = e == null ? java.util.Optional.<Block>empty() : BuiltInRegistries.BLOCK.getOptional(e.id());
@@ -55,15 +72,14 @@ public final class Palette {
                 states.add(block.get().defaultBlockState());
                 weights.add(e.weight());
             } else {
-                LogUtils.getLogger().warn("[{}] Unknown block '{}' in '{}'", OreVeinTweaker.MOD_ID, entry.trim(), spec);
+                unknown.add(e == null ? entry.trim() : e.id().toString());
             }
         }
         if (states.isEmpty()) {
-            LogUtils.getLogger().warn("[{}] No known block in '{}', keeping {}", OreVeinTweaker.MOD_ID, spec,
-                    BuiltInRegistries.BLOCK.getKey(fallback));
-            return new Palette(List.of(fallback.defaultBlockState()), List.of(1.0));
+            return new Palette(List.of(fallback.defaultBlockState()), List.of(1.0), unknown,
+                    BuiltInRegistries.BLOCK.getKey(fallback).toString());
         }
-        return new Palette(states, weights);
+        return new Palette(states, weights, unknown, null);
     }
 
     private record Entry(ResourceLocation id, double weight) {}
