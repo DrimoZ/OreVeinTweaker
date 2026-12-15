@@ -57,16 +57,18 @@ The options below are the same everywhere, in the main file and in a vein file:
 filler, then `raw_block_amount` decides which ore becomes a raw block. Finally the blocks are swapped
 for `ore`, `raw_block` and `filler`.
 
-A block id that does not exist is reported in the log and the vanilla block (stone, for a new vein)
-is kept: a typo in a name never breaks generation. An entry that is not written properly (a weight
+A block id that does not exist (a typo, a mod that is not installed) is left out of its list, and
+`/oreveintweaker reload` and the log name it under the vein; a list left with nothing keeps the
+vanilla block (stone, for a new vein). A typo in a name never breaks generation. An entry that is not written properly (a weight
 that is not a positive number, for example) is different: in a vein file, that whole file is skipped
 and `/oreveintweaker reload` tells you why.
 
 ## New veins
 
 A new vein is **one small TOML file** in `config/oreveintweaker/veins/`: as many files as you want,
-one kind of vein each. The first start writes an `_example.toml` there to copy (files starting with `_`
-are ignored). A file takes the options above, and some are required:
+one kind of vein each. Every start writes an `_example.toml` there with every option, explained: copy
+it under another name (files starting with `_` are ignored, and this one is rewritten, so it always
+matches the installed version). A file takes the options above, and some are required:
 
 | Option | In a vein file |
 |---|---|
@@ -87,9 +89,20 @@ min_y = -20
 max_y = 60
 ```
 
-- **`/oreveintweaker reload`** (operators) re-reads the folder and the config without a restart and
-  lists the veins that are on, and any file it had to skip, with the reason. A wrong file is skipped,
-  never half-applied; files starting with `_` and `enabled = false` are ignored.
+- **`/oreveintweaker reload`** (operators) re-reads the folder and the config without a restart. It
+  gives one line per vein (copper and iron included) with its settings, the blocks it could not find,
+  and every file it had to skip, with the reason; the same report goes to the log at start. A wrong
+  file is skipped, never half-applied; files starting with `_` and `enabled = false` are ignored.
+
+  ```
+  > /oreveintweaker reload
+  2 new veins on, folder: config/oreveintweaker/veins
+    copper: size 1, ore x1, raw x1
+    iron: off
+    gold: Y -60..-10, size 1, ore x1, raw x1
+    zinc: Y -20..60, size 1.5, ore x1, raw x1
+      not in this game, left out: create:zinc_ore, create:raw_zinc_block (a list with nothing left uses minecraft:stone)
+  ```
 - A vein is at most **110 blocks tall** (`max_y - min_y`): vanilla's vein noises only exist over
   that height. For a taller vein, use two files, one above the other. Veins thin out over the 20
   blocks at each end, like vanilla ones.
@@ -110,7 +123,8 @@ max_y = 60
 
 `[extra_1]`, `[extra_2]` and `[extra_3]` in `config/oreveintweaker-common.toml` are the same thing
 inside the main file: the options above plus `min_y` and `max_y`, off by default, no more than three.
-They are kept so that existing configs keep working. For anything new, prefer a vein file: no limit,
+They are kept so that existing configs keep working, but **only vein files get the newer options**,
+and the reload report says so next to a slot that is on. For anything new, use a vein file: no limit,
 and one file per vein is easier to read and to share. The slots come filled with examples, so turning
 one on is a single line:
 
@@ -265,7 +279,7 @@ from its config files alone.
 
 | Command | What it does |
 |---|---|
-| `/oreveintweaker reload` | re-reads the config and the [vein files](#as-many-veins-as-you-want), lists the veins that are on and any file it skipped, with the reason |
+| `/oreveintweaker reload` | re-reads the config and the [vein files](#as-many-veins-as-you-want), reports every vein (settings, blocks not found) and any file it skipped, with the reason |
 | `/oreveintweaker census ...` | counts the ores around you: [a short summary, one ore, a web page](#counting-what-generated) |
 | `/oreveintweaker strip ...` | clears everything but the ores around you, or just the blocks you name, [to see the veins](#seeing-only-the-ores) |
 

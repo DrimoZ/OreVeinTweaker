@@ -87,7 +87,9 @@ public final class VeinConfig {
     private static Extra extra(ForgeConfigSpec.Builder b, int n, String ore, String raw, String filler,
                                int minY, int maxY) {
         var vein = vein(b, "extra_" + n, "A new kind of large vein, off by default: shaped like the vanilla ones,"
-                + " made of the blocks below, between min_y and max_y.", false, ore, raw, filler);
+                + " made of the blocks below, between min_y and max_y.\nKept for older configs: a file in"
+                + " config/oreveintweaker/veins/ does the same, with no limit on their number and with every newer option.",
+                false, ore, raw, filler);
         var extra = new Extra(vein,
                 b.comment("Lowest Y of the vein.").defineInRange("min_y", minY, -2032, 2031),
                 b.comment("Highest Y of the vein, at most " + MAX_EXTRA_HEIGHT + " above min_y.",
