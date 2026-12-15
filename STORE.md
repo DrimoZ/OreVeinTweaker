@@ -150,7 +150,8 @@ Shorter recipes, every option in detail and how precise the numbers are:
 - **My existing world?** Only newly generated chunks change.
 - **Do players need the mod?** Not on a server. In singleplayer, yes.
 - **Normal iron and copper ore?** Untouched - only the large veins.
-- **Other dimensions?** Large veins only generate in the Overworld.
+- **Other dimensions?** Vanilla's copper and iron veins are Overworld only; new veins go in any
+  dimension you list, the Nether, the End and modded ones included.
 - **Dynamic Ore Veins?** It replaces the same generator: use one or the other.
 - **Modpacks?** Yes, no need to ask. Credit appreciated, never required.
 

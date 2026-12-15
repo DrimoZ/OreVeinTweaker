@@ -5,6 +5,8 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "oreveintweaker.refmap.json",
   "mixins": [
+    "ChunkAccessAccessor",
+    "NoiseChunkMixin",
     "OreVeinifierMixin"
   ],
   "injectors": {

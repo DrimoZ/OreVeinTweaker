@@ -6,8 +6,13 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.levelgen.DensityFunction;
+import net.minecraft.world.level.levelgen.NoiseChunk;
+import net.minecraft.world.level.levelgen.Noises;
 import net.minecraft.world.level.levelgen.PositionalRandomFactory;
+import net.minecraft.world.level.levelgen.RandomState;
+import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
@@ -66,9 +71,10 @@ public final class VeinRules {
     private record Entry(Vein vein, Role role) {}
 
     /**
-     * A vein of our own, run through vanilla's algorithm. It reads vanilla's noises at a shifted
-     * position: sideways so its ribbons do not follow copper's, and down so its Y range lands on
-     * -60..50, the only heights where those noises are defined.
+     * A vein of our own, run through vanilla's algorithm on vanilla's noises (see {@link VeinNoises}),
+     * read at a shifted position: sideways so its ribbons do not follow copper's, and down by
+     * {@code minY + 60}. That second shift dates from when the noises only existed over Y -60..50; it stays
+     * so that a vein keeps its ribbons across the update.
      */
     private static final class Extra {
         /** Seeds the vein's own random stream: a vein keeps its ribbons and rolls when others come and go. */
@@ -76,16 +82,28 @@ public final class VeinRules {
         final int slot;
         final Vein vein;
         final int minY, maxY;
+        /** Dimension ids, "*" for all; null = where vanilla generates its large veins (the overworld). */
+        @Nullable final List<String> dims;
         private volatile Seeded seeded;
 
         private record Seeded(PositionalRandomFactory base, PositionalRandomFactory forked) {}
 
-        Extra(String key, int slot, Vein vein, int minY, int maxY) {
+        Extra(String key, int slot, Vein vein, int minY, int maxY, @Nullable List<String> dims) {
             this.key = key;
             this.slot = slot;
             this.vein = vein;
             this.minY = minY;
             this.maxY = maxY;
+            this.dims = dims == null ? null : List.copyOf(dims);
+        }
+
+        /**
+         * @param dim null when the chunk's level is unknown (height queries for structures, never a
+         *            chunk that is kept): only the default "where vanilla veins are" applies then
+         */
+        boolean in(@Nullable ResourceLocation dim, boolean vanillaVeins) {
+            if (dims == null) return vanillaVeins;
+            return dim != null && (dims.contains("*") || dims.contains(dim.toString()));
         }
 
         int dx() { return 10007 * (slot + 1); }
@@ -147,30 +165,78 @@ public final class VeinRules {
     }
 
     /**
+     * Vanilla's four vein noises, read directly. The router's own versions are cut to Y -60..51 and are 0
+     * outside the overworld (the Nether and End routers have none), which is what kept the new veins in
+     * the overworld and under 110 blocks of height. Same noises, same seed, same scales as
+     * NoiseRouterData: DevTools checks at every dev start that the values are identical.
+     */
+    record VeinNoises(NormalNoise toggle, NormalNoise veinA, NormalNoise veinB, NormalNoise gap) {
+        // The router adds constant(-0.08F): a float, so this exact double.
+        private static final double RIDGED_OFFSET = -0.08F;
+
+        static VeinNoises of(RandomState state) {
+            return new VeinNoises(state.getOrCreateNoise(Noises.ORE_VEININESS), state.getOrCreateNoise(Noises.ORE_VEIN_A),
+                    state.getOrCreateNoise(Noises.ORE_VEIN_B), state.getOrCreateNoise(Noises.ORE_GAP));
+        }
+
+        double toggle(int x, int y, int z) {
+            return toggle.getValue(x * 1.5, y * 1.5, z * 1.5);
+        }
+
+        double ridged(int x, int y, int z) {
+            return RIDGED_OFFSET + Math.max(Math.abs(veinA.getValue(x * 4.0, y * 4.0, z * 4.0)),
+                    Math.abs(veinB.getValue(x * 4.0, y * 4.0, z * 4.0)));
+        }
+
+        double gap(int x, int y, int z) {
+            return gap.getValue(x, y, z);
+        }
+    }
+
+    /**
+     * The new veins for one chunk, or null when none of them goes in its dimension (then the chunk is
+     * left exactly as vanilla makes it). Called once per chunk, when its NoiseChunk is made.
+     *
+     * @param vanillaVeins whether this dimension's noise settings generate vanilla's large veins
+     */
+    @Nullable
+    public static NoiseChunk.BlockStateFiller extrasFor(@Nullable ResourceLocation dim, boolean vanillaVeins, RandomState state) {
+        Rules r = rules;
+        if (r == null) return null;
+        List<Extra> here = r.extras().stream().filter(e -> e.in(dim, vanillaVeins)).toList();
+        if (here.isEmpty()) return null;
+        VeinNoises noises = VeinNoises.of(state);
+        PositionalRandomFactory base = state.oreRandom();
+        return ctx -> {
+            BlockState placed = applyExtra(ctx, here, noises, base);
+            if (placed != null && DevTools.ENABLED) DevTools.recordExtra(placed);
+            return placed;
+        };
+    }
+
+    /**
      * Vanilla's vein algorithm (OreVeinifier.create, unchanged since 1.18) for the extra veins, where
      * vanilla placed nothing. Copper's half of the toggle (> 0) only, so size 1 matches one vanilla type.
      *
-     * @param base vanilla's positional random: every extra vein derives its own stream from it
+     * @param base the world's ore random, the one vanilla's veins use: every extra vein derives its own stream
      * @return the block to place, or null when no extra vein is here
      */
     @Nullable
-    public static BlockState applyExtra(DensityFunction.FunctionContext ctx, DensityFunction toggle,
-                                        DensityFunction ridged, DensityFunction gap, PositionalRandomFactory base) {
-        Rules r = rules;
-        if (r == null) return null;
+    private static BlockState applyExtra(DensityFunction.FunctionContext ctx, List<Extra> extras, VeinNoises n,
+                                         PositionalRandomFactory base) {
         int x = ctx.blockX(), y = ctx.blockY(), z = ctx.blockZ();
-        for (Extra e : r.extras()) {
+        for (Extra e : extras) {
             if (y < e.minY || y > e.maxY) continue;
-            var at = new DensityFunction.SinglePointContext(x + e.dx(), y - e.minY - 60, z + e.dz());
-            double t = toggle.compute(at);
+            int ax = x + e.dx(), ay = y - e.minY - 60, az = z + e.dz();
+            double t = n.toggle(ax, ay, az);
             if (t <= 0) continue;
             t += e.vein.shift();
             int edge = Math.min(e.maxY - y, y - e.minY);
             if (t + Mth.clampedMap(edge, 0, 20, -0.2, 0) < 0.4) continue;
             RandomSource random = e.random(base).at(x, y, z);
-            if (random.nextFloat() > 0.7F || ridged.compute(at) >= 0) continue;
+            if (random.nextFloat() > 0.7F || n.ridged(ax, ay, az) >= 0) continue;
             double richness = Mth.clampedMap(t, 0.4, 0.6, 0.1, 0.3);
-            Role role = random.nextFloat() < richness && gap.compute(at) > -0.3
+            Role role = random.nextFloat() < richness && n.gap(ax, ay, az) > -0.3
                     ? (random.nextFloat() < 0.02F ? Role.RAW : Role.ORE) : Role.FILLER;
             return place(e.vein, role, random, y);
         }
@@ -183,9 +249,9 @@ public final class VeinRules {
     }
 
     /** Dev check: whether enabled extra vein {@code i} passes its size threshold at a Y -60..50 sample. */
-    static boolean extraToggleHit(int i, DensityFunction toggle, int x, int sampleY, int z) {
+    static boolean extraToggleHit(int i, VeinNoises n, int x, int sampleY, int z) {
         Extra e = rules.extras().get(i);
-        double t = toggle.compute(new DensityFunction.SinglePointContext(x + e.dx(), sampleY, z + e.dz()));
+        double t = n.toggle(x + e.dx(), sampleY, z + e.dz());
         return t > 0 && t + e.vein.shift() >= 0.4;
     }
 
@@ -224,13 +290,8 @@ public final class VeinRules {
             VeinConfig.Extra cfg = VeinConfig.EXTRA[i];
             if (!cfg.vein().enabled().get()) continue;
             String name = "extra_" + (i + 1);
-            int minY = cfg.minY().get(), maxY = cfg.maxY().get();
-            if (maxY - minY > VeinConfig.MAX_EXTRA_HEIGHT) {
-                LOG.warn("[{}] {}: max_y is more than {} above min_y, using {}", OreVeinTweaker.MOD_ID,
-                        name, VeinConfig.MAX_EXTRA_HEIGHT, minY + VeinConfig.MAX_EXTRA_HEIGHT);
-                maxY = minY + VeinConfig.MAX_EXTRA_HEIGHT;
-            }
-            Extra e = new Extra(name, i, vein(cfg.vein(), Blocks.STONE, Blocks.STONE, Blocks.STONE), minY, maxY);
+            Extra e = new Extra(name, i, vein(cfg.vein(), Blocks.STONE, Blocks.STONE, Blocks.STONE),
+                    cfg.minY().get(), cfg.maxY().get(), null);
             extras.add(e);
             // The slots stay for old configs; new options only go to vein files, so say where to move.
             describe(lines, name, e.vein, cfg.vein().size().get(), range(e)
@@ -247,9 +308,11 @@ public final class VeinRules {
                     new Vein(true, shiftFor(s.size()), s.oreAmount(), s.rawAmount(), ore,
                             s.oreDeepslate() == null ? null : Palette.parse(s.oreDeepslate(), Blocks.STONE),
                             s.raw() == null ? ore : Palette.parse(s.raw(), Blocks.STONE),
-                            Palette.parse(s.filler(), Blocks.STONE)), s.minY(), s.maxY());
+                            Palette.parse(s.filler(), Blocks.STONE)), s.minY(), s.maxY(), s.dimensions());
             extras.add(e);
-            describe(lines, s.name(), e.vein, s.size(), range(e) + (s.seed().equals(s.name()) ? "" : ", seed " + s.seed()));
+            describe(lines, s.name(), e.vein, s.size(), range(e)
+                    + (s.dimensions() == null ? "" : ", in " + String.join(" ", s.dimensions()))
+                    + (s.seed().equals(s.name()) ? "" : ", seed " + s.seed()));
             s.notes().forEach(n -> lines.add("    " + n));
             String twin = seeds.putIfAbsent(s.seed(), s.name());
             if (twin != null) lines.add("    same seed as " + twin + ": the same ribbons, so " + twin + " hides it");

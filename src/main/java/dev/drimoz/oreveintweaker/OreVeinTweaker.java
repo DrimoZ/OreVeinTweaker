@@ -27,6 +27,7 @@ public class OreVeinTweaker {
         if (DevTools.ENABLED) {
             MinecraftForge.EVENT_BUS.addListener(DevTools::register);
             MinecraftForge.EVENT_BUS.addListener(DevTools::measureToggle);
+            MinecraftForge.EVENT_BUS.addListener(DevTools::dimensionCheck);
         }
     }
 
