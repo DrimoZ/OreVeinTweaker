@@ -86,6 +86,8 @@ public final class DevTools {
         // Extra veins are sized on copper's half of the toggle: vs vanilla copper, they should read as `size`.
         var extras = VeinRules.extraNames();
         long[] extraHits = new long[extras.size()];
+        // How much of a vein zone the ribbons take (ridged < 0): what VeinRules.MASS_FILL is made of.
+        long zone = 0, zoneRibbon = 0;
         for (int i = 0; i < samples; i++) {
             int x = random.nextInt(40_000) - 20_000;
             int z = random.nextInt(40_000) - 20_000;
@@ -97,6 +99,10 @@ public final class DevTools {
             ridgedDiff = Math.max(ridgedDiff, Math.abs(router.veinRidged().compute(at) - noises.ridged(x, y, z)));
             gapDiff = Math.max(gapDiff, Math.abs(router.veinGap().compute(at) - noises.gap(x, y, z)));
             double t = Math.abs(raw);
+            if (t >= 0.4) {
+                zone++;
+                if (noises.ridged(x, y, z) < 0) zoneRibbon++;
+            }
             for (int k = 0; k < thresholds.length; k++) if (t >= thresholds[k]) above[k]++;
             boolean resized = Math.abs(VeinRules.resizeToggle(raw)) >= 0.4;
             if (raw > 0) {
@@ -115,9 +121,39 @@ public final class DevTools {
                 + " %s (largest difference: toggle %s, ridged %s, gap %s)", OreVeinTweaker.MOD_ID, samples,
                 same ? "identical" : "DIFFERENT", toggleDiff, ridgedDiff, gapDiff);
         if (same) LogUtils.getLogger().info(check); else LogUtils.getLogger().error(check);
+        // The ridged noise is independent of the toggle: over the whole underground the share is the same,
+        // and a million points pin it down far better than the zone's few tens of thousands.
+        long ribbon = 0;
+        int ribbonSamples = 1_000_000;
+        for (int i = 0; i < ribbonSamples; i++) {
+            if (noises.ridged(random.nextInt(40_000) - 20_000, -60 + random.nextInt(111), random.nextInt(40_000) - 20_000) < 0) ribbon++;
+        }
+        LogUtils.getLogger().info(String.format(java.util.Locale.ROOT,
+                "[%s] ribbons (ridged < 0) fill %.5f of a vein zone (%d zone points), %.5f of the underground (%d points); MASS_FILL uses 0.7 x %.5f",
+                OreVeinTweaker.MOD_ID, zoneRibbon / (double) zone, zone, ribbon / (double) ribbonSamples, ribbonSamples,
+                VeinRules.MASS_FILL / 0.7));
         for (int e = 0; e < extraHits.length; e++) {
+            // In blocks: a ribbon vein fills MASS_FILL of its zone, a mass all of it.
+            double blocks = extraHits[e] / (double) copperVanilla / (VeinRules.extraFills(e) ? VeinRules.MASS_FILL : 1);
             LogUtils.getLogger().info(String.format(java.util.Locale.ROOT, "[%s] %s volume vs vanilla copper: x%.2f",
-                    OreVeinTweaker.MOD_ID, extras.get(e), extraHits[e] / (double) copperVanilla));
+                    OreVeinTweaker.MOD_ID, extras.get(e), blocks));
+        }
+        // The blocks themselves, by the real algorithm at random points of each vein's height range: the
+        // check that a shape or a mass places what its size says. A few large features fill a test area
+        // unevenly, so counting blocks in generated chunks could not tell.
+        if (System.getenv("OVT_SHAPETEST") != null) {
+            var base = state.oreRandom();
+            for (int e = 0; e < extras.size(); e++) {
+                int[] h = VeinRules.extraHeights(e);
+                long hits = 0;
+                int n = 3_000_000;
+                for (int i = 0; i < n; i++) {
+                    if (VeinRules.extraPlaces(e, noises, base, random.nextInt(40_000) - 20_000,
+                            h[0] + random.nextInt(h[1] - h[0] + 1), random.nextInt(40_000) - 20_000)) hits++;
+                }
+                LogUtils.getLogger().info(String.format(java.util.Locale.ROOT, "[%s] %s places %.5f of its height range (%d points)",
+                        OreVeinTweaker.MOD_ID, extras.get(e), hits / (double) n, n));
+            }
         }
         StringBuilder table = new StringBuilder("[" + OreVeinTweaker.MOD_ID + "] |vein_toggle| >= a, over "
                 + samples + " samples, Y -60..50:");

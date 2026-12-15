@@ -199,18 +199,26 @@ public final class VeinRules {
         final int slot;
         final Vein vein;
         final int minY, maxY;
+        final Shape shape;
         private volatile Seeded seeded;
 
         private record Seeded(PositionalRandomFactory base, PositionalRandomFactory forked) {}
 
-        Extra(String name, String key, int slot, Vein vein, int minY, int maxY) {
+        Extra(String name, String key, int slot, Vein vein, int minY, int maxY, Shape shape) {
             this.name = name;
             this.key = key;
             this.slot = slot;
             this.vein = vein;
             this.minY = minY;
             this.maxY = maxY;
+            this.shape = shape;
         }
+
+        // Where the noises are read. The slot's offset is added after the stretch, so shapes never bring
+        // two slots' ribbons together. Ribbon reads exactly the positions it always did.
+        double nx(int x) { return x * shape.sx + dx(); }
+        double ny(int y) { return (y - minY - 60) * shape.sy; }
+        double nz(int z) { return z * shape.sx + dz(); }
 
         int dx() { return 10007 * (slot + 1); }
         int dz() { return 7001 * (slot + 1); }
@@ -248,12 +256,22 @@ public final class VeinRules {
 
     /** The |toggle| shift that makes the veins cover {@code size} times vanilla's volume. */
     static double shiftFor(double size) {
+        return shiftFor(size, false);
+    }
+
+    /**
+     * @param logScale interpolate the share between table entries on a log scale. Linear is kept for the
+     *                 shapes that had it, so their veins never move; the masses live in the table's tail,
+     *                 where the share falls almost exponentially, and linear left them 5 to 19% short.
+     */
+    static double shiftFor(double size, boolean logScale) {
         if (size <= 0) return Double.NEGATIVE_INFINITY;
         double target = size * VANILLA_SHARE;
         if (target >= SHARE[0]) return MAX_SHIFT;
         for (int k = 1; k < SHARE.length; k++) {
             if (SHARE[k] <= target) {
-                double f = (SHARE[k - 1] - target) / (SHARE[k - 1] - SHARE[k]);
+                double f = logScale ? Math.log(SHARE[k - 1] / target) / Math.log(SHARE[k - 1] / SHARE[k])
+                        : (SHARE[k - 1] - target) / (SHARE[k - 1] - SHARE[k]);
                 return VANILLA_THRESHOLD - (THRESHOLD[k - 1] + f * (THRESHOLD[k] - THRESHOLD[k - 1]));
             }
         }
@@ -295,16 +313,16 @@ public final class VeinRules {
                     state.getOrCreateNoise(Noises.ORE_VEIN_B), state.getOrCreateNoise(Noises.ORE_GAP));
         }
 
-        double toggle(int x, int y, int z) {
+        double toggle(double x, double y, double z) {
             return toggle.getValue(x * 1.5, y * 1.5, z * 1.5);
         }
 
-        double ridged(int x, int y, int z) {
+        double ridged(double x, double y, double z) {
             return RIDGED_OFFSET + Math.max(Math.abs(veinA.getValue(x * 4.0, y * 4.0, z * 4.0)),
                     Math.abs(veinB.getValue(x * 4.0, y * 4.0, z * 4.0)));
         }
 
-        double gap(int x, int y, int z) {
+        double gap(double x, double y, double z) {
             return gap.getValue(x, y, z);
         }
     }
@@ -339,22 +357,23 @@ public final class VeinRules {
      * @return the block to place, or null when no extra vein is here
      */
     @Nullable
-    private static BlockState applyExtra(DensityFunction.FunctionContext ctx, ChunkAccess chunk, List<Extra> extras, VeinNoises n,
+    private static BlockState applyExtra(DensityFunction.FunctionContext ctx, @Nullable ChunkAccess chunk, List<Extra> extras, VeinNoises n,
                                          PositionalRandomFactory base) {
         int x = ctx.blockX(), y = ctx.blockY(), z = ctx.blockZ();
         for (Extra e : extras) {
             if (y < e.minY || y > e.maxY) continue;
-            int ax = x + e.dx(), ay = y - e.minY - 60, az = z + e.dz();
+            double ax = e.nx(x), ay = e.ny(y), az = e.nz(z);
             double t = n.toggle(ax, ay, az);
             if (t <= 0) continue;
             t += e.vein.shift();
             int edge = Math.min(e.maxY - y, y - e.minY);
             if (t + Mth.clampedMap(edge, 0, 20, -0.2, 0) < 0.4) continue;
             RandomSource random = e.random(base).at(x, y, z);
-            if (random.nextFloat() > 0.7F || n.ridged(ax, ay, az) >= 0) continue;
+            // Mass fills the zone itself: no ribbons, and none of the 30% holes either, so its blobs are solid.
+            if (!e.shape.fill && (random.nextFloat() > 0.7F || n.ridged(ax, ay, az) >= 0)) continue;
             // Last, being the dearest test: only blocks the vein would fill look their biome up. Out of its
             // biomes, the next vein still gets its chance here.
-            if (e.vein.where().biomeLimited() && !e.vein.where().biomeAllows(chunk, x, y, z)) continue;
+            if (e.vein.where().biomeLimited() && (chunk == null || !e.vein.where().biomeAllows(chunk, x, y, z))) continue;
             double richness = Mth.clampedMap(t, 0.4, 0.6, 0.1, 0.3);
             Role role = random.nextFloat() < richness && n.gap(ax, ay, az) > -0.3
                     ? (random.nextFloat() < 0.02F ? Role.RAW : Role.ORE) : Role.FILLER;
@@ -371,8 +390,63 @@ public final class VeinRules {
     /** Dev check: whether enabled extra vein {@code i} passes its size threshold at a Y -60..50 sample. */
     static boolean extraToggleHit(int i, VeinNoises n, int x, int sampleY, int z) {
         Extra e = rules.extras().get(i);
-        double t = n.toggle(x + e.dx(), sampleY, z + e.dz());
+        double t = n.toggle(e.nx(x), sampleY * e.shape.sy, e.nz(z));
         return t > 0 && t + e.vein.shift() >= 0.4;
+    }
+
+    /** Dev check: whether extra vein {@code i} fills its zone (mass) instead of drawing ribbons in it. */
+    static boolean extraFills(int i) {
+        return rules.extras().get(i).shape.fill;
+    }
+
+    /**
+     * A vein's shape: the noises are read stretched (a factor below 1 makes the features bigger along that
+     * axis). Stretching moves no value of a noise, only where it is, so `size` keeps its meaning.
+     */
+    enum Shape {
+        RIBBON(1, 1, false),
+        /** Pillars: 3x taller, 2x thinner. */
+        COLUMN(2, 1 / 3.0, false),
+        /** Sheets: 3x wider, 2x flatter. */
+        LAYER(1 / 3.0, 2, false),
+        /** The vein's zone filled, without ribbons: solid blobs, Geology-like deposits. */
+        MASS(1, 1, true);
+
+        final double sx, sy;
+        final boolean fill;
+
+        Shape(double sx, double sy, boolean fill) {
+            this.sx = sx;
+            this.sy = sy;
+            this.fill = fill;
+        }
+
+        /**
+         * The shift for {@code size} times vanilla's blocks. Ribbons fill only part of their zone, and a
+         * mass fills all of it: sized like a ribbon vein, a mass had {@code 1 / MASS_FILL} times the blocks.
+         */
+        double shift(double size) {
+            return fill ? shiftFor(size * MASS_FILL, true) : shiftFor(size);
+        }
+    }
+
+    /**
+     * The share of a vein zone that vanilla's veins fill: the 70% roll times the share where the ridged
+     * noise is below 0, 0.0372, measured with DevTools.measureToggle over a million points (0.0384 inside
+     * the zone itself, over 42,000: the two noises are independent). At size 1 a mass sits at |toggle|
+     * 0.83 instead of 0.40; below size 0.4 it reaches the end of the measured table, and stays a little
+     * bigger than asked.
+     */
+    static final double MASS_FILL = 0.7 * 0.0372;
+
+    /** Dev check: whether extra vein {@code i} places a block there, by the real algorithm, biomes aside. */
+    static boolean extraPlaces(int i, VeinNoises n, PositionalRandomFactory base, int x, int y, int z) {
+        return applyExtra(new DensityFunction.SinglePointContext(x, y, z), null, List.of(rules.extras().get(i)), n, base) != null;
+    }
+
+    static int[] extraHeights(int i) {
+        Extra e = rules.extras().get(i);
+        return new int[]{e.minY, e.maxY};
     }
 
     /** Re-rolls a vein block's role for ore_amount and raw_block_amount, then picks the configured block. */
@@ -411,7 +485,7 @@ public final class VeinRules {
             if (!cfg.vein().enabled().get()) continue;
             String name = "extra_" + (i + 1);
             Extra e = new Extra(name, name, i, vein(cfg.vein(), Blocks.STONE, Blocks.STONE, Blocks.STONE),
-                    cfg.minY().get(), cfg.maxY().get());
+                    cfg.minY().get(), cfg.maxY().get(), Shape.RIBBON);
             extras.add(e);
             // The slots stay for old configs; new options only go to vein files, so say where to move.
             describe(lines, name, e.vein, cfg.vein().size().get(), range(e)
@@ -425,13 +499,14 @@ public final class VeinRules {
             if (!s.enabled()) continue;
             Palette ore = Palette.parse(s.ore(), Blocks.STONE);
             Extra e = new Extra(s.name(), "vein:" + s.seed(), VeinConfig.EXTRA.length + Math.floorMod(s.seed().hashCode(), 50_000),
-                    new Vein(true, shiftFor(s.size()), s.oreAmount(), s.rawAmount(), ore,
+                    new Vein(true, s.shape().shift(s.size()), s.oreAmount(), s.rawAmount(), ore,
                             s.oreDeepslate() == null ? null : Palette.parse(s.oreDeepslate(), Blocks.STONE),
                             s.raw() == null ? ore : Palette.parse(s.raw(), Blocks.STONE),
                             Palette.parse(s.filler(), Blocks.STONE), Bounds.of(s.dimensions(), s.biomes(), s.exceptBiomes())),
-                    s.minY(), s.maxY());
+                    s.minY(), s.maxY(), s.shape());
             extras.add(e);
             describe(lines, s.name(), e.vein, s.size(), range(e)
+                    + (s.shape() == Shape.RIBBON ? "" : ", " + s.shape().name().toLowerCase(java.util.Locale.ROOT))
                     + (s.seed().equals(s.name()) ? "" : ", seed " + s.seed()));
             s.notes().forEach(n -> lines.add("    " + n));
             String twin = seeds.putIfAbsent(s.seed(), s.name());

@@ -79,6 +79,7 @@ matches the installed version). A file takes the options above, and some are req
 | `filler` | **required** |
 | `min_y`, `max_y` | **required**, any range |
 | `dimensions`, `biomes`, `except_biomes` | optional: [where it generates](#where-dimensions-and-biomes); the whole Overworld when left out |
+| `shape` | optional: `"ribbon"`, `"column"`, `"layer"` or `"mass"`, [below](#shapes); `"ribbon"` when left out |
 | `raw_block` | optional; when left out, the raw blocks are made of the `ore` block |
 | `size`, `ore_amount`, `raw_block_amount` | optional, `1.0` when left out |
 | `enabled` | optional, `true` when left out |
@@ -143,6 +144,32 @@ max_y = 60
   config's slots win, then the files in alphabetical order.
 - Each vein costs generation time: measured on 1.20.1, about **1-2% per vein** at 50 to 60 blocks of
   height. Past 16 veins the log says so. A dimension that no vein names costs nothing.
+
+### Shapes
+
+```toml
+shape = "column"
+```
+
+| Shape | What you get |
+|---|---|
+| `ribbon` (default) | vanilla's: thin ribbons winding through a wide zone |
+| `column` | the same ribbons stood upright: pillars, 3x taller and 2x thinner |
+| `layer` | the same ribbons laid flat: wide sheets, 3x wider and 2x flatter |
+| `mass` | no ribbons: the zone itself filled, as solid blobs, like a deposit |
+
+**`size` means the same for every shape**: at the same size, they all place about as many blocks.
+`column` and `layer` read the noises stretched, which moves where the values are but not how often
+they occur. A vanilla vein fills only 2.6% of its zone (its ribbons, with holes), while a `mass` fills
+all of it, so a mass's zone is made smaller to match: at `size = 1` you get fewer, smaller blobs, but
+solid ones. Measured with the real algorithm at 3 million points per vein, against `ribbon` at the same
+size: `column` +2%, `layer` +3%, `mass` -3% at size 1 and -6% at sizes 0.5 and 2. A mass loses a
+little more to the 20 blocks where every vein thins out at its ends, so the shorter its height range,
+the further below. Below `size = 0.4`, a mass reaches the end of the measured table and stays a
+little bigger than asked.
+
+A tall `column` needs a tall height range to show: in 40 blocks of height, a pillar is cut by the
+thinning at both ends. A `layer` reads best with `min_y`/`max_y` 30 to 60 blocks apart.
 
 ### Where: dimensions and biomes
 
