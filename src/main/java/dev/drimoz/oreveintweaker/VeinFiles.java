@@ -26,12 +26,12 @@ final class VeinFiles {
      * @param notes        warnings for the reload report
      */
     record Spec(String name, String seed, boolean enabled, double size, double oreAmount, double rawAmount,
-                String ore, String oreDeepslate, String raw, String filler, int minY, int maxY,
+                String ore, String oreDeepslate, String raw, String filler, int minY, int maxY, VeinRules.Shape shape,
                 List<String> dimensions, List<String> biomes, List<String> exceptBiomes, List<String> notes) {}
 
     // A key outside this list is reported, not fatal: an old file with a stray key keeps generating.
     private static final List<String> KEYS = List.of("enabled", "seed", "size", "ore_amount", "raw_block_amount",
-            "ore", "ore_deepslate", "raw_block", "filler", "min_y", "max_y", "dimensions", "biomes", "except_biomes");
+            "ore", "ore_deepslate", "raw_block", "filler", "min_y", "max_y", "shape", "dimensions", "biomes", "except_biomes");
 
     record Result(List<Spec> specs, List<String> errors) {}
 
@@ -70,6 +70,13 @@ final class VeinFiles {
             # Heights, any range. The vein thins out over the 20 blocks at each end, like vanilla ones.
             min_y = -60
             max_y = 40
+
+            # Optional: the vein's shape, "ribbon" when left out. `size` means the same for every shape.
+            #   "ribbon" - vanilla's: thin ribbons winding through a zone
+            #   "column" - the ribbons stretched upright: pillars, 3x taller and 2x thinner
+            #   "layer"  - the ribbons stretched flat: wide sheets, 3x wider and 2x flatter
+            #   "mass"   - no ribbons: solid blobs that fill the zone, fewer and smaller for the same `size`
+            shape = "ribbon"
 
             # Optional: the dimensions the vein generates in, by id, or ["*"] for every one. Left out, the vein
             # goes where vanilla makes its large veins: the Overworld. A dimension needs a normal terrain
@@ -137,7 +144,16 @@ final class VeinFiles {
                 num(c, "size", 1, 0, VeinConfig.MAX_SIZE), num(c, "ore_amount", 1, 0, VeinConfig.MAX_ORE_AMOUNT),
                 num(c, "raw_block_amount", 1, 0, VeinConfig.MAX_RAW_AMOUNT),
                 palette(c, "ore", true), palette(c, "ore_deepslate", false), palette(c, "raw_block", false),
-                palette(c, "filler", true), minY, maxY, ids(c, "dimensions"), ids(c, "biomes"), ids(c, "except_biomes"), notes);
+                palette(c, "filler", true), minY, maxY, shape(c), ids(c, "dimensions"), ids(c, "biomes"), ids(c, "except_biomes"), notes);
+    }
+
+    private static VeinRules.Shape shape(Config c) {
+        Object v = c.get("shape");
+        if (v == null) return VeinRules.Shape.RIBBON;
+        for (VeinRules.Shape s : VeinRules.Shape.values()) {
+            if (s.name().equalsIgnoreCase(String.valueOf(v).trim())) return s;
+        }
+        throw new IllegalArgumentException("shape must be \"ribbon\", \"column\", \"layer\" or \"mass\"");
     }
 
     /**
