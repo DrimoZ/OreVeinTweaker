@@ -19,8 +19,13 @@ import java.util.stream.Stream;
  * A file that is wrong is skipped and reported, never half-applied; files starting with '_' are ignored.
  */
 final class VeinFiles {
-    record Spec(String name, boolean enabled, double size, double oreAmount, double rawAmount,
-                String ore, String raw, String filler, int minY, int maxY) {}
+    /** @param oreDeepslate null when absent; {@code notes} are warnings for the reload report */
+    record Spec(String name, String seed, boolean enabled, double size, double oreAmount, double rawAmount,
+                String ore, String oreDeepslate, String raw, String filler, int minY, int maxY, List<String> notes) {}
+
+    // A key outside this list is reported, not fatal: an old file with a stray key keeps generating.
+    private static final List<String> KEYS = List.of("enabled", "seed", "size", "ore_amount", "raw_block_amount",
+            "ore", "ore_deepslate", "raw_block", "filler", "min_y", "max_y");
 
     record Result(List<Spec> specs, List<String> errors) {}
 
@@ -44,8 +49,17 @@ final class VeinFiles {
             # Blocks. Any block id from any mod. Several blocks make a palette: "block*weight, block*weight",
             # the weight being 1 when left out. "minecraft:copper_ore*3, minecraft:iron_ore" is 3 copper for 1 iron.
             ore = "minecraft:emerald_ore*3, minecraft:diamond_ore"
+            # Optional: the ore in deepslate, as vanilla does - this list below Y 0, a mix from Y 0 to 8, `ore` above.
+            # Left out, `ore` is used at every height.
+            ore_deepslate = "minecraft:deepslate_emerald_ore*3, minecraft:deepslate_diamond_ore"
+            # Optional: left out, the raw blocks are made of the `ore` block.
             raw_block = "minecraft:raw_gold_block"
             filler = "minecraft:calcite"
+
+            # Optional: the vein's own ribbons and rolls come from this text (the file name when left out),
+            # so renaming the file changes nothing. Change it to try other ribbons; two veins with the same
+            # seed lie on top of each other.
+            seed = "example"
 
             # Heights, at most 110 blocks apart. For a taller vein, use two files.
             min_y = -60
@@ -98,10 +112,18 @@ final class VeinFiles {
                     name, VeinConfig.MAX_EXTRA_HEIGHT, minY + VeinConfig.MAX_EXTRA_HEIGHT);
             maxY = minY + VeinConfig.MAX_EXTRA_HEIGHT;
         }
-        return new Spec(name, enabled == null || (Boolean) enabled,
+        Object seed = c.get("seed");
+        if (seed != null && (!(seed instanceof String s) || s.isBlank())) throw new IllegalArgumentException("seed must be a text, like \"zinc\"");
+        // Without this, a misspelt option was silently ignored and the vein generated without it.
+        List<String> notes = new ArrayList<>();
+        for (String key : c.valueMap().keySet()) {
+            if (!KEYS.contains(key)) notes.add("unknown option '" + key + "', ignored (see _example.toml)");
+        }
+        return new Spec(name, seed == null ? name : ((String) seed).trim(), enabled == null || (Boolean) enabled,
                 num(c, "size", 1, 0, VeinConfig.MAX_SIZE), num(c, "ore_amount", 1, 0, VeinConfig.MAX_ORE_AMOUNT),
                 num(c, "raw_block_amount", 1, 0, VeinConfig.MAX_RAW_AMOUNT),
-                palette(c, "ore", true), palette(c, "raw_block", false), palette(c, "filler", true), minY, maxY);
+                palette(c, "ore", true), palette(c, "ore_deepslate", false), palette(c, "raw_block", false),
+                palette(c, "filler", true), minY, maxY, notes);
     }
 
     private static double num(Config c, String key, double def, double min, double max) {

@@ -39,16 +39,27 @@ public final class VeinRules {
 
     private enum Role { ORE, RAW, FILLER }
 
-    /** @param shift added to |toggle|: positive grows the veins, negative shrinks them, -inf removes them */
+    /**
+     * @param shift added to |toggle|: positive grows the veins, negative shrinks them, -inf removes them
+     * @param oreDeep the ore in deepslate, null for none (the vanilla veins, the config slots)
+     */
     private record Vein(boolean enabled, double shift, double oreAmount, double rawAmount,
-                        Palette ore, Palette raw, Palette filler) {
-        BlockState block(Role role, RandomSource random) {
+                        Palette ore, @Nullable Palette oreDeep, Palette raw, Palette filler) {
+        BlockState block(Role role, RandomSource random, int y) {
             Palette palette = switch (role) {
-                case ORE -> ore;
+                case ORE -> oreDeep != null && deep(random, y) ? oreDeep : ore;
                 case RAW -> raw;
                 case FILLER -> filler;
             };
             return palette.pick(random);
+        }
+
+        /**
+         * Vanilla's own rule for deepslate (the overworld's surface rule): always below Y 0, never from Y 8,
+         * more likely the lower it is in between. A vein crossing Y 0 had stone ore in the middle of deepslate.
+         */
+        private static boolean deep(RandomSource random, int y) {
+            return y < 0 || y < 8 && random.nextDouble() < (8 - y) / 8.0;
         }
     }
 
@@ -132,7 +143,7 @@ public final class VeinRules {
         Entry entry = r == null ? null : r.byVanillaBlock().get(vanilla.getBlock());
         if (entry == null) return vanilla;
         if (!entry.vein().enabled()) return null;
-        return place(entry.vein(), entry.role(), random);
+        return place(entry.vein(), entry.role(), random, 0); // copper and iron have no deepslate ore of ours: y unused
     }
 
     /**
@@ -161,7 +172,7 @@ public final class VeinRules {
             double richness = Mth.clampedMap(t, 0.4, 0.6, 0.1, 0.3);
             Role role = random.nextFloat() < richness && gap.compute(at) > -0.3
                     ? (random.nextFloat() < 0.02F ? Role.RAW : Role.ORE) : Role.FILLER;
-            return place(e.vein, role, random);
+            return place(e.vein, role, random, y);
         }
         return null;
     }
@@ -179,7 +190,7 @@ public final class VeinRules {
     }
 
     /** Re-rolls a vein block's role for ore_amount and raw_block_amount, then picks the configured block. */
-    private static BlockState place(Vein v, Role role, RandomSource random) {
+    private static BlockState place(Vein v, Role role, RandomSource random, int y) {
         if (role == Role.FILLER) {
             if (v.oreAmount() > 1 && random.nextDouble() < (v.oreAmount() - 1) * ORE_PER_FILLER) role = Role.ORE;
         } else if (v.oreAmount() < 1 && random.nextDouble() >= v.oreAmount()) {
@@ -191,7 +202,7 @@ public final class VeinRules {
                 && random.nextDouble() < (v.rawAmount() - 1) * RAW_PER_ORE) {
             role = Role.RAW;
         }
-        return v.block(role, random);
+        return v.block(role, random, y);
     }
 
     // synchronized: setup and the config load call it at the same time on two threads at start.
@@ -225,18 +236,23 @@ public final class VeinRules {
             describe(lines, name, e.vein, cfg.vein().size().get(), range(e)
                     + " (a config slot: a vein file takes the same keys, and more)");
         }
-        // Veins from files. The slot (which ribbons, which rolls) comes from the file name, so adding or
-        // removing another file never moves a vein.
+        // Veins from files. The slot (which ribbons, which rolls) comes from the seed - the file name unless
+        // the file sets one - so adding or removing another file never moves a vein.
         VeinFiles.Result loaded = VeinFiles.load();
+        Map<String, String> seeds = new HashMap<>();
         for (VeinFiles.Spec s : loaded.specs()) {
             if (!s.enabled()) continue;
             Palette ore = Palette.parse(s.ore(), Blocks.STONE);
-            Extra e = new Extra("vein:" + s.name(), VeinConfig.EXTRA.length + Math.floorMod(s.name().hashCode(), 50_000),
+            Extra e = new Extra("vein:" + s.seed(), VeinConfig.EXTRA.length + Math.floorMod(s.seed().hashCode(), 50_000),
                     new Vein(true, shiftFor(s.size()), s.oreAmount(), s.rawAmount(), ore,
+                            s.oreDeepslate() == null ? null : Palette.parse(s.oreDeepslate(), Blocks.STONE),
                             s.raw() == null ? ore : Palette.parse(s.raw(), Blocks.STONE),
                             Palette.parse(s.filler(), Blocks.STONE)), s.minY(), s.maxY());
             extras.add(e);
-            describe(lines, s.name(), e.vein, s.size(), range(e));
+            describe(lines, s.name(), e.vein, s.size(), range(e) + (s.seed().equals(s.name()) ? "" : ", seed " + s.seed()));
+            s.notes().forEach(n -> lines.add("    " + n));
+            String twin = seeds.putIfAbsent(s.seed(), s.name());
+            if (twin != null) lines.add("    same seed as " + twin + ": the same ribbons, so " + twin + " hides it");
         }
         loaded.errors().forEach(err -> lines.add("  SKIPPED " + err));
         if (extras.size() > MANY_VEINS) {
@@ -276,7 +292,7 @@ public final class VeinRules {
         }
         lines.add(line.toString());
         List<String> unknown = new ArrayList<>(), fallbacks = new ArrayList<>();
-        for (Palette p : List.of(v.ore(), v.raw(), v.filler())) {
+        for (Palette p : v.oreDeep() == null ? List.of(v.ore(), v.raw(), v.filler()) : List.of(v.ore(), v.oreDeep(), v.raw(), v.filler())) {
             for (String u : p.unknown()) if (!unknown.contains(u)) unknown.add(u);
             if (p.fallback() != null && !fallbacks.contains(p.fallback())) fallbacks.add(p.fallback());
         }
@@ -298,7 +314,7 @@ public final class VeinRules {
         // A disabled vein is also sized to zero, so it is never even computed.
         boolean on = cfg.enabled().get();
         return new Vein(on, shiftFor(on ? cfg.size().get() : 0), cfg.oreAmount().get(), cfg.rawBlockAmount().get(),
-                Palette.parse(cfg.ore().get(), ore), Palette.parse(cfg.rawBlock().get(), raw),
+                Palette.parse(cfg.ore().get(), ore), null, Palette.parse(cfg.rawBlock().get(), raw),
                 Palette.parse(cfg.filler().get(), filler));
     }
 }
