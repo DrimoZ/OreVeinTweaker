@@ -4,6 +4,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.QuartPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
@@ -144,19 +145,27 @@ public final class DevTools {
             int[] lo = new int[blocks.size()], hi = new int[blocks.size()];
             java.util.Arrays.fill(lo, Integer.MAX_VALUE);
             java.util.Arrays.fill(hi, Integer.MIN_VALUE);
+            // Per block, the biomes it was found in, read the way VeinRules reads them: the biome filters' check.
+            java.util.List<java.util.Map<String, Long>> biomes = new java.util.ArrayList<>();
+            blocks.forEach(b -> biomes.add(new java.util.TreeMap<>()));
+            int side = System.getenv("OVT_DIMTEST_SIZE") == null ? 8 : Integer.parseInt(System.getenv("OVT_DIMTEST_SIZE"));
             BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-            for (int cx = c0; cx < c0 + 8; cx++) {
-                for (int cz = c0; cz < c0 + 8; cz++) {
+            for (int cx = c0; cx < c0 + side; cx++) {
+                for (int cz = c0; cz < c0 + side; cz++) {
                     var chunk = level.getChunk(cx, cz);
                     for (int y = level.getMinY(); y <= level.getMaxY(); y++) {
                         for (int x = 0; x < 16; x++) {
                             for (int z = 0; z < 16; z++) {
-                                Block b = chunk.getBlockState(pos.set((cx << 4) + x, y, (cz << 4) + z)).getBlock();
+                                int bx = (cx << 4) + x, bz = (cz << 4) + z;
+                                Block b = chunk.getBlockState(pos.set(bx, y, bz)).getBlock();
                                 int i = blocks.indexOf(b);
                                 if (i < 0) continue;
                                 count[i]++;
                                 lo[i] = Math.min(lo[i], y);
                                 hi[i] = Math.max(hi[i], y);
+                                String biome = chunk.getNoiseBiome(QuartPos.fromBlock(bx), QuartPos.fromBlock(y), QuartPos.fromBlock(bz))
+                                        .unwrapKey().map(k -> k.identifier().getPath()).orElse("?");
+                                biomes.get(i).merge(biome, 1L, Long::sum);
                             }
                         }
                     }
@@ -164,8 +173,8 @@ public final class DevTools {
             }
             StringBuilder line = new StringBuilder("[" + OreVeinTweaker.MOD_ID + "] dimtest " + level.dimension().identifier() + ":");
             for (int i = 0; i < blocks.size(); i++) {
-                line.append(' ').append(BuiltInRegistries.BLOCK.getKey(blocks.get(i)).getPath()).append('=').append(count[i]);
-                if (count[i] > 0) line.append(" (Y ").append(lo[i]).append("..").append(hi[i]).append(')');
+                line.append("\n  ").append(BuiltInRegistries.BLOCK.getKey(blocks.get(i)).getPath()).append('=').append(count[i]);
+                if (count[i] > 0) line.append(" (Y ").append(lo[i]).append("..").append(hi[i]).append(") ").append(biomes.get(i));
             }
             LogUtils.getLogger().info(line.toString());
         }

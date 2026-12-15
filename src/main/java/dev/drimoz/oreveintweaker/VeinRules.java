@@ -1,11 +1,19 @@
 package dev.drimoz.oreveintweaker;
 
 import com.mojang.logging.LogUtils;
+import net.minecraft.core.Holder;
+import net.minecraft.core.QuartPos;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.NoiseChunk;
@@ -17,9 +25,13 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class VeinRules {
     private static final Logger LOG = LogUtils.getLogger();
@@ -49,7 +61,7 @@ public final class VeinRules {
      * @param oreDeep the ore in deepslate, null for none (the vanilla veins, the config slots)
      */
     private record Vein(boolean enabled, double shift, double oreAmount, double rawAmount,
-                        Palette ore, @Nullable Palette oreDeep, Palette raw, Palette filler) {
+                        Palette ore, @Nullable Palette oreDeep, Palette raw, Palette filler, Bounds where) {
         BlockState block(Role role, RandomSource random, int y) {
             Palette palette = switch (role) {
                 case ORE -> oreDeep != null && deep(random, y) ? oreDeep : ore;
@@ -70,6 +82,109 @@ public final class VeinRules {
 
     private record Entry(Vein vein, Role role) {}
 
+    /** What NoiseChunkMixin adds to every NoiseChunk: the chunk it fills, for its dimension and biomes. */
+    public interface InChunk {
+        /** Null for the NoiseChunks of height queries, which vanilla builds without a chunk. */
+        @Nullable ChunkAccess oreveintweaker$chunk();
+
+        /** Null when the chunk's level is unknown (a height query, never a chunk that is kept). */
+        @Nullable Identifier oreveintweaker$dim();
+    }
+
+    /**
+     * Where a vein may generate.
+     *
+     * @param allDims "*" was given
+     * @param dims    null = where vanilla generates its large veins (the overworld)
+     * @param only    biomes it is limited to, null = all
+     * @param except  biomes it never enters, null = none; wins over {@code only}
+     */
+    record Bounds(boolean allDims, @Nullable Set<Identifier> dims, @Nullable Biomes only, @Nullable Biomes except) {
+        static final Bounds ANY = new Bounds(false, null, null, null);
+
+        static Bounds of(@Nullable List<String> dims, @Nullable List<String> biomes, @Nullable List<String> exceptBiomes) {
+            Set<Identifier> ids = null;
+            boolean all = false;
+            if (dims != null && !dims.isEmpty()) {
+                all = dims.contains("*");
+                ids = new HashSet<>();
+                for (String d : dims) if (!d.equals("*")) ids.add(Identifier.tryParse(d));
+            }
+            Bounds b = new Bounds(all, ids, Biomes.of(biomes), Biomes.of(exceptBiomes));
+            return b.equals(ANY) ? ANY : b;
+        }
+
+        /** A dimension id, "*" (dimensions only) or a #tag (biomes only), as the config and files take them. */
+        static boolean valid(Object o, boolean dims) {
+            if (!(o instanceof String s)) return false;
+            s = s.trim();
+            if (dims && s.equals("*")) return true;
+            if (!dims && s.startsWith("#")) s = s.substring(1);
+            return Identifier.tryParse(s) != null;
+        }
+
+        boolean in(@Nullable Identifier dim, boolean vanillaVeins) {
+            if (allDims) return dim != null;
+            if (dims == null) return vanillaVeins;
+            return dim != null && dims.contains(dim);
+        }
+
+        boolean biomeLimited() {
+            return only != null || except != null;
+        }
+
+        /** The biome is the chunk's own, on its 4-block grid: the one the game stores and F3 shows. */
+        boolean biomeAllows(ChunkAccess chunk, int x, int y, int z) {
+            Holder<Biome> b = chunk.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(y), QuartPos.fromBlock(z));
+            return (only == null || only.has(b)) && (except == null || !except.has(b));
+        }
+
+        String describe() {
+            String s = "";
+            if (allDims) s += ", in every dimension";
+            else if (dims != null) s += ", in " + String.join(" ", dims.stream().map(Identifier::toString).sorted().toList());
+            if (only != null) s += ", biomes " + String.join(" ", only.names());
+            if (except != null) s += ", not in " + String.join(" ", except.names());
+            return s;
+        }
+    }
+
+    /** Biome ids and #tags. Tags let one line cover every mod's desert, through #forge:is_desert or #c:is_desert. */
+    record Biomes(List<Identifier> ids, List<TagKey<Biome>> tags) {
+        @Nullable
+        static Biomes of(@Nullable List<String> list) {
+            if (list == null || list.isEmpty()) return null;
+            List<Identifier> ids = new ArrayList<>();
+            List<TagKey<Biome>> tags = new ArrayList<>();
+            for (String s : list) {
+                s = s.trim();
+                if (s.startsWith("#")) tags.add(TagKey.create(Registries.BIOME, Identifier.tryParse(s.substring(1))));
+                else ids.add(Identifier.tryParse(s));
+            }
+            return new Biomes(List.copyOf(ids), List.copyOf(tags));
+        }
+
+        boolean has(Holder<Biome> b) {
+            for (Identifier id : ids) if (b.is(id)) return true;
+            for (TagKey<Biome> t : tags) if (b.is(t)) return true;
+            return false;
+        }
+
+        List<String> names() {
+            List<String> out = new ArrayList<>(ids.stream().map(Identifier::toString).toList());
+            tags.forEach(t -> out.add("#" + t.location()));
+            return out;
+        }
+
+        /** Biomes are datapack content, known only once a world is loaded: a typo never matches, silently. */
+        List<String> unknown(Registry<Biome> registry) {
+            List<String> out = new ArrayList<>();
+            for (Identifier id : ids) if (!registry.containsKey(id)) out.add(id.toString());
+            for (TagKey<Biome> t : tags) if (registry.get(t).isEmpty()) out.add("#" + t.location());
+            return out;
+        }
+    }
+
     /**
      * A vein of our own, run through vanilla's algorithm on vanilla's noises (see {@link VeinNoises}),
      * read at a shifted position: sideways so its ribbons do not follow copper's, and down by
@@ -77,33 +192,24 @@ public final class VeinRules {
      * so that a vein keeps its ribbons across the update.
      */
     private static final class Extra {
+        /** The file or slot name, for the reports. */
+        final String name;
         /** Seeds the vein's own random stream: a vein keeps its ribbons and rolls when others come and go. */
         final String key;
         final int slot;
         final Vein vein;
         final int minY, maxY;
-        /** Dimension ids, "*" for all; null = where vanilla generates its large veins (the overworld). */
-        @Nullable final List<String> dims;
         private volatile Seeded seeded;
 
         private record Seeded(PositionalRandomFactory base, PositionalRandomFactory forked) {}
 
-        Extra(String key, int slot, Vein vein, int minY, int maxY, @Nullable List<String> dims) {
+        Extra(String name, String key, int slot, Vein vein, int minY, int maxY) {
+            this.name = name;
             this.key = key;
             this.slot = slot;
             this.vein = vein;
             this.minY = minY;
             this.maxY = maxY;
-            this.dims = dims == null ? null : List.copyOf(dims);
-        }
-
-        /**
-         * @param dim null when the chunk's level is unknown (height queries for structures, never a
-         *            chunk that is kept): only the default "where vanilla veins are" applies then
-         */
-        boolean in(@Nullable Identifier dim, boolean vanillaVeins) {
-            if (dims == null) return vanillaVeins;
-            return dim != null && (dims.contains("*") || dims.contains(dim.toString()));
         }
 
         int dx() { return 10007 * (slot + 1); }
@@ -156,12 +262,22 @@ public final class VeinRules {
 
     /** @return the block to place, or null to leave the base stone/deepslate. */
     @Nullable
-    public static BlockState apply(BlockState vanilla, RandomSource random) {
+    public static BlockState apply(BlockState vanilla, RandomSource random, DensityFunction.FunctionContext ctx) {
         Rules r = rules;
         Entry entry = r == null ? null : r.byVanillaBlock().get(vanilla.getBlock());
         if (entry == null) return vanilla;
-        if (!entry.vein().enabled()) return null;
-        return place(entry.vein(), entry.role(), random, 0); // copper and iron have no deepslate ore of ours: y unused
+        Vein v = entry.vein();
+        if (!v.enabled()) return null;
+        // The context is the NoiseChunk itself (it calls its rule with `this`), which NoiseChunkMixin gave its chunk.
+        // No chunk: a structure's height query (NoiseBasedChunkGenerator.iterateNoiseColumn builds its own
+        // NoiseChunk), where only solid or not matters and a vein block is as solid as stone. It crashed here.
+        if (v.where() != Bounds.ANY && ctx instanceof InChunk c && c.oreveintweaker$chunk() != null) {
+            if (!v.where().in(c.oreveintweaker$dim(), true)) return null;
+            if (v.where().biomeLimited() && !v.where().biomeAllows(c.oreveintweaker$chunk(), ctx.blockX(), ctx.blockY(), ctx.blockZ())) {
+                return null;
+            }
+        }
+        return place(v, entry.role(), random, 0); // copper and iron have no deepslate ore of ours: y unused
     }
 
     /**
@@ -200,15 +316,16 @@ public final class VeinRules {
      * @param vanillaVeins whether this dimension's noise settings generate vanilla's large veins
      */
     @Nullable
-    public static NoiseChunk.BlockStateFiller extrasFor(@Nullable Identifier dim, boolean vanillaVeins, RandomState state) {
+    public static NoiseChunk.BlockStateFiller extrasFor(ChunkAccess chunk, @Nullable Identifier dim, boolean vanillaVeins,
+                                                        RandomState state) {
         Rules r = rules;
         if (r == null) return null;
-        List<Extra> here = r.extras().stream().filter(e -> e.in(dim, vanillaVeins)).toList();
+        List<Extra> here = r.extras().stream().filter(e -> e.vein.where().in(dim, vanillaVeins)).toList();
         if (here.isEmpty()) return null;
         VeinNoises noises = VeinNoises.of(state);
         PositionalRandomFactory base = state.oreRandom();
         return ctx -> {
-            BlockState placed = applyExtra(ctx, here, noises, base);
+            BlockState placed = applyExtra(ctx, chunk, here, noises, base);
             if (placed != null && DevTools.ENABLED) DevTools.recordExtra(placed);
             return placed;
         };
@@ -222,7 +339,7 @@ public final class VeinRules {
      * @return the block to place, or null when no extra vein is here
      */
     @Nullable
-    private static BlockState applyExtra(DensityFunction.FunctionContext ctx, List<Extra> extras, VeinNoises n,
+    private static BlockState applyExtra(DensityFunction.FunctionContext ctx, ChunkAccess chunk, List<Extra> extras, VeinNoises n,
                                          PositionalRandomFactory base) {
         int x = ctx.blockX(), y = ctx.blockY(), z = ctx.blockZ();
         for (Extra e : extras) {
@@ -235,6 +352,9 @@ public final class VeinRules {
             if (t + Mth.clampedMap(edge, 0, 20, -0.2, 0) < 0.4) continue;
             RandomSource random = e.random(base).at(x, y, z);
             if (random.nextFloat() > 0.7F || n.ridged(ax, ay, az) >= 0) continue;
+            // Last, being the dearest test: only blocks the vein would fill look their biome up. Out of its
+            // biomes, the next vein still gets its chance here.
+            if (e.vein.where().biomeLimited() && !e.vein.where().biomeAllows(chunk, x, y, z)) continue;
             double richness = Mth.clampedMap(t, 0.4, 0.6, 0.1, 0.3);
             Role role = random.nextFloat() < richness && n.gap(ax, ay, az) > -0.3
                     ? (random.nextFloat() < 0.02F ? Role.RAW : Role.ORE) : Role.FILLER;
@@ -290,8 +410,8 @@ public final class VeinRules {
             VeinConfig.Extra cfg = VeinConfig.EXTRA[i];
             if (!cfg.vein().enabled().get()) continue;
             String name = "extra_" + (i + 1);
-            Extra e = new Extra(name, i, vein(cfg.vein(), Blocks.STONE, Blocks.STONE, Blocks.STONE),
-                    cfg.minY().get(), cfg.maxY().get(), null);
+            Extra e = new Extra(name, name, i, vein(cfg.vein(), Blocks.STONE, Blocks.STONE, Blocks.STONE),
+                    cfg.minY().get(), cfg.maxY().get());
             extras.add(e);
             // The slots stay for old configs; new options only go to vein files, so say where to move.
             describe(lines, name, e.vein, cfg.vein().size().get(), range(e)
@@ -304,14 +424,14 @@ public final class VeinRules {
         for (VeinFiles.Spec s : loaded.specs()) {
             if (!s.enabled()) continue;
             Palette ore = Palette.parse(s.ore(), Blocks.STONE);
-            Extra e = new Extra("vein:" + s.seed(), VeinConfig.EXTRA.length + Math.floorMod(s.seed().hashCode(), 50_000),
+            Extra e = new Extra(s.name(), "vein:" + s.seed(), VeinConfig.EXTRA.length + Math.floorMod(s.seed().hashCode(), 50_000),
                     new Vein(true, shiftFor(s.size()), s.oreAmount(), s.rawAmount(), ore,
                             s.oreDeepslate() == null ? null : Palette.parse(s.oreDeepslate(), Blocks.STONE),
                             s.raw() == null ? ore : Palette.parse(s.raw(), Blocks.STONE),
-                            Palette.parse(s.filler(), Blocks.STONE)), s.minY(), s.maxY(), s.dimensions());
+                            Palette.parse(s.filler(), Blocks.STONE), Bounds.of(s.dimensions(), s.biomes(), s.exceptBiomes())),
+                    s.minY(), s.maxY());
             extras.add(e);
             describe(lines, s.name(), e.vein, s.size(), range(e)
-                    + (s.dimensions() == null ? "" : ", in " + String.join(" ", s.dimensions()))
                     + (s.seed().equals(s.name()) ? "" : ", seed " + s.seed()));
             s.notes().forEach(n -> lines.add("    " + n));
             String twin = seeds.putIfAbsent(s.seed(), s.name());
@@ -351,7 +471,7 @@ public final class VeinRules {
         } else {
             if (where != null) line.append(where).append(", ");
             line.append("size ").append(num(size)).append(", ore x").append(num(v.oreAmount()))
-                    .append(", raw x").append(num(v.rawAmount()));
+                    .append(", raw x").append(num(v.rawAmount())).append(v.where().describe());
         }
         lines.add(line.toString());
         List<String> unknown = new ArrayList<>(), fallbacks = new ArrayList<>();
@@ -373,11 +493,40 @@ public final class VeinRules {
         return report;
     }
 
+    /**
+     * Dimension and biome names that this world does not have. They are only known once a world is loaded,
+     * after the config is read, so this runs at server start and on reload: a typo used to just never match.
+     */
+    static List<String> checkWorld(MinecraftServer server) {
+        Rules r = rules;
+        if (r == null) return List.of();
+        Registry<Biome> biomes = server.registryAccess().lookupOrThrow(Registries.BIOME);
+        Set<Identifier> levels = new HashSet<>();
+        server.levelKeys().forEach(k -> levels.add(k.identifier()));
+        List<String> lines = new ArrayList<>();
+        Map<String, Vein> veins = new LinkedHashMap<>();
+        veins.put("copper", r.copper());
+        veins.put("iron", r.iron());
+        r.extras().forEach(e -> veins.put(e.name, e.vein));
+        veins.forEach((name, v) -> {
+            Bounds b = v.where();
+            List<String> missing = new ArrayList<>();
+            if (b.dims() != null) b.dims().stream().filter(d -> !levels.contains(d)).forEach(d -> missing.add("dimension " + d));
+            for (Biomes list : Arrays.asList(b.only(), b.except())) {
+                if (list != null) list.unknown(biomes).forEach(u -> missing.add("biome " + u));
+            }
+            if (!missing.isEmpty()) lines.add("  " + name + ": not in this world, never matches: " + String.join(", ", missing));
+        });
+        lines.forEach(l -> LOG.warn("[{}] {}", OreVeinTweaker.MOD_ID, l));
+        return lines;
+    }
+
     private static Vein vein(VeinConfig.Vein cfg, Block ore, Block raw, Block filler) {
         // A disabled vein is also sized to zero, so it is never even computed.
         boolean on = cfg.enabled().get();
         return new Vein(on, shiftFor(on ? cfg.size().get() : 0), cfg.oreAmount().get(), cfg.rawBlockAmount().get(),
                 Palette.parse(cfg.ore().get(), ore), null, Palette.parse(cfg.rawBlock().get(), raw),
-                Palette.parse(cfg.filler().get(), filler));
+                Palette.parse(cfg.filler().get(), filler),
+                Bounds.of(List.copyOf(cfg.dimensions().get()), List.copyOf(cfg.biomes().get()), List.copyOf(cfg.exceptBiomes().get())));
     }
 }

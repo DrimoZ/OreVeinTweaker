@@ -27,11 +27,11 @@ final class VeinFiles {
      */
     record Spec(String name, String seed, boolean enabled, double size, double oreAmount, double rawAmount,
                 String ore, String oreDeepslate, String raw, String filler, int minY, int maxY,
-                List<String> dimensions, List<String> notes) {}
+                List<String> dimensions, List<String> biomes, List<String> exceptBiomes, List<String> notes) {}
 
     // A key outside this list is reported, not fatal: an old file with a stray key keeps generating.
     private static final List<String> KEYS = List.of("enabled", "seed", "size", "ore_amount", "raw_block_amount",
-            "ore", "ore_deepslate", "raw_block", "filler", "min_y", "max_y", "dimensions");
+            "ore", "ore_deepslate", "raw_block", "filler", "min_y", "max_y", "dimensions", "biomes", "except_biomes");
 
     record Result(List<Spec> specs, List<String> errors) {}
 
@@ -76,6 +76,13 @@ final class VeinFiles {
             # generator (not superflat or void); in the Nether the vein is in the netherrack, in the End in
             # the end stone.
             dimensions = ["minecraft:overworld", "minecraft:the_nether"]
+
+            # Optional: the biomes the vein generates in, by id or #tag (a tag covers every mod's biomes of a
+            # kind: "#forge:is_desert"). Underground, the biome is the one F3 shows there, often a cave biome
+            # (dripstone_caves, lush_caves, deep_dark). Left out, every biome.
+            biomes = ["#minecraft:is_mountain", "minecraft:meadow"]
+            # Optional: the biomes the vein never generates in, same format. Wins over `biomes`.
+            except_biomes = ["minecraft:deep_dark"]
             """;
 
     private VeinFiles() {}
@@ -130,24 +137,30 @@ final class VeinFiles {
                 num(c, "size", 1, 0, VeinConfig.MAX_SIZE), num(c, "ore_amount", 1, 0, VeinConfig.MAX_ORE_AMOUNT),
                 num(c, "raw_block_amount", 1, 0, VeinConfig.MAX_RAW_AMOUNT),
                 palette(c, "ore", true), palette(c, "ore_deepslate", false), palette(c, "raw_block", false),
-                palette(c, "filler", true), minY, maxY, dimensions(c), notes);
+                palette(c, "filler", true), minY, maxY, ids(c, "dimensions"), ids(c, "biomes"), ids(c, "except_biomes"), notes);
     }
 
-    /** A list of dimension ids (or one id), "*" meaning all; null when absent. Unknown ids just never match. */
-    private static List<String> dimensions(Config c) {
-        Object v = c.get("dimensions");
+    /**
+     * A list of ids (or one id) - "*" for every dimension, #tags for biomes - or null when absent. Names that
+     * this world lacks are only known once it is loaded: VeinRules.checkWorld reports them.
+     */
+    private static List<String> ids(Config c, String key) {
+        Object v = c.get(key);
         if (v == null) return null;
+        boolean dims = key.equals("dimensions");
         List<?> raw = v instanceof List<?> l ? l : List.of(v);
         List<String> out = new ArrayList<>();
         for (Object o : raw) {
             String s = String.valueOf(o).trim();
-            if (!s.equals("*") && Identifier.tryParse(s) == null) {
-                throw new IllegalArgumentException("dimensions: '" + s + "' is not a dimension id like \"minecraft:the_nether\"");
+            if (!VeinRules.Bounds.valid(s, dims)) {
+                throw new IllegalArgumentException(key + ": '" + s + "' is not "
+                        + (dims ? "a dimension id like \"minecraft:the_nether\"" : "a biome id or #tag like \"minecraft:desert\""));
             }
             // "the_nether" alone means minecraft's, like everywhere else in the game.
-            out.add(s.equals("*") ? s : Identifier.tryParse(s).toString());
+            String tag = s.startsWith("#") ? "#" : "";
+            out.add(s.equals("*") ? s : tag + Identifier.tryParse(s.substring(tag.length())));
         }
-        if (out.isEmpty()) throw new IllegalArgumentException("dimensions is empty: leave it out, or list at least one");
+        if (out.isEmpty()) throw new IllegalArgumentException(key + " is empty: leave it out, or list at least one");
         return out;
     }
 
