@@ -25,9 +25,11 @@ final class VeinFiles {
     record Result(List<Spec> specs, List<String> errors) {}
 
     private static final String EXAMPLE = """
-            # Copy this file, remove the leading '_' from the name, and edit it: one file = one kind of vein.
+            # Every option a vein file can hold. Copy this file, remove the leading '_' from the name, and edit
+            # the copy: one file = one kind of vein. Only `ore`, `filler`, `min_y` and `max_y` are required.
             # Run /oreveintweaker reload (or restart) to apply. Only chunks generated afterwards change.
-            # Files starting with '_' are ignored, so this one never does anything.
+            # Files starting with '_' are ignored, so this one never does anything. It is rewritten at every
+            # start, so it always lists the options of the installed version: edits to it are lost.
 
             # false = this vein is ignored.
             enabled = true
@@ -61,10 +63,10 @@ final class VeinFiles {
         List<String> errors = new ArrayList<>();
         Path dir = dir();
         try {
-            if (!Files.exists(dir)) {
-                Files.createDirectories(dir);
-                Files.writeString(dir.resolve("_example.toml"), EXAMPLE);
-            }
+            Files.createDirectories(dir);
+            // Rewritten, not only created: written once, it never showed the options added by an update.
+            Path example = dir.resolve("_example.toml");
+            if (!Files.exists(example) || !Files.readString(example).equals(EXAMPLE)) Files.writeString(example, EXAMPLE);
             List<Path> files;
             try (Stream<Path> s = Files.list(dir)) {
                 files = s.filter(p -> p.getFileName().toString().endsWith(".toml")

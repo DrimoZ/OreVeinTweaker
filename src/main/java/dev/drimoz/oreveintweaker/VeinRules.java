@@ -96,7 +96,7 @@ public final class VeinRules {
     // Read from worldgen threads: the whole snapshot is swapped, never mutated in place. Null until
     // common setup, where the registries this resolves against are complete.
     private static volatile Rules rules;
-    private static volatile VeinFiles.Result files;
+    private static volatile List<String> report = List.of();
     private static final int MANY_VEINS = 16;
 
     private VeinRules() {}
@@ -194,9 +194,13 @@ public final class VeinRules {
         return v.block(role, random);
     }
 
-    public static void rebuild() {
+    // synchronized: setup and the config load call it at the same time on two threads at start.
+    public static synchronized void rebuild() {
+        List<String> lines = new ArrayList<>();
         Vein copper = vein(VeinConfig.COPPER, Blocks.COPPER_ORE, Blocks.RAW_COPPER_BLOCK, Blocks.GRANITE);
         Vein iron = vein(VeinConfig.IRON, Blocks.DEEPSLATE_IRON_ORE, Blocks.RAW_IRON_BLOCK, Blocks.TUFF);
+        describe(lines, "copper", copper, VeinConfig.COPPER.size().get(), null);
+        describe(lines, "iron", iron, VeinConfig.IRON.size().get(), null);
         Map<Block, Entry> byVanillaBlock = new HashMap<>();
         byVanillaBlock.put(Blocks.COPPER_ORE, new Entry(copper, Role.ORE));
         byVanillaBlock.put(Blocks.RAW_COPPER_BLOCK, new Entry(copper, Role.RAW));
@@ -208,13 +212,18 @@ public final class VeinRules {
         for (int i = 0; i < VeinConfig.EXTRA.length; i++) {
             VeinConfig.Extra cfg = VeinConfig.EXTRA[i];
             if (!cfg.vein().enabled().get()) continue;
+            String name = "extra_" + (i + 1);
             int minY = cfg.minY().get(), maxY = cfg.maxY().get();
             if (maxY - minY > VeinConfig.MAX_EXTRA_HEIGHT) {
-                LOG.warn("[{}] extra_{}: max_y is more than {} above min_y, using {}", OreVeinTweaker.MOD_ID,
-                        i + 1, VeinConfig.MAX_EXTRA_HEIGHT, minY + VeinConfig.MAX_EXTRA_HEIGHT);
+                LOG.warn("[{}] {}: max_y is more than {} above min_y, using {}", OreVeinTweaker.MOD_ID,
+                        name, VeinConfig.MAX_EXTRA_HEIGHT, minY + VeinConfig.MAX_EXTRA_HEIGHT);
                 maxY = minY + VeinConfig.MAX_EXTRA_HEIGHT;
             }
-            extras.add(new Extra("extra_" + (i + 1), i, vein(cfg.vein(), Blocks.STONE, Blocks.STONE, Blocks.STONE), minY, maxY));
+            Extra e = new Extra(name, i, vein(cfg.vein(), Blocks.STONE, Blocks.STONE, Blocks.STONE), minY, maxY);
+            extras.add(e);
+            // The slots stay for old configs; new options only go to vein files, so say where to move.
+            describe(lines, name, e.vein, cfg.vein().size().get(), range(e)
+                    + " (a config slot: a vein file takes the same keys, and more)");
         }
         // Veins from files. The slot (which ribbons, which rolls) comes from the file name, so adding or
         // removing another file never moves a vein.
@@ -222,32 +231,67 @@ public final class VeinRules {
         for (VeinFiles.Spec s : loaded.specs()) {
             if (!s.enabled()) continue;
             Palette ore = Palette.parse(s.ore(), Blocks.STONE);
-            extras.add(new Extra("vein:" + s.name(), VeinConfig.EXTRA.length + Math.floorMod(s.name().hashCode(), 50_000),
+            Extra e = new Extra("vein:" + s.name(), VeinConfig.EXTRA.length + Math.floorMod(s.name().hashCode(), 50_000),
                     new Vein(true, shiftFor(s.size()), s.oreAmount(), s.rawAmount(), ore,
                             s.raw() == null ? ore : Palette.parse(s.raw(), Blocks.STONE),
-                            Palette.parse(s.filler(), Blocks.STONE)), s.minY(), s.maxY()));
+                            Palette.parse(s.filler(), Blocks.STONE)), s.minY(), s.maxY());
+            extras.add(e);
+            describe(lines, s.name(), e.vein, s.size(), range(e));
         }
-        files = loaded;
+        loaded.errors().forEach(err -> lines.add("  SKIPPED " + err));
         if (extras.size() > MANY_VEINS) {
             LOG.warn("[{}] {} extra veins are on: each one adds about 1-2% to chunk generation time (measured)",
                     OreVeinTweaker.MOD_ID, extras.size());
+            lines.add("  " + extras.size() + " new veins: each one adds about 1-2% to chunk generation time");
         }
+        lines.add(0, extras.size() + " new veins on, folder: " + VeinFiles.dir());
         rules = new Rules(byVanillaBlock, copper, iron, List.copyOf(extras));
+        // In the log too, where a dedicated server's owner looks first. Only when it changed: the game
+        // rebuilds twice at start (setup and config load), which printed every line twice.
+        if (!lines.equals(report)) {
+            for (String l : lines) {
+                if (l.startsWith("    ") || l.startsWith("  SKIPPED")) LOG.warn("[{}] {}", OreVeinTweaker.MOD_ID, l);
+                else LOG.info("[{}] {}", OreVeinTweaker.MOD_ID, l);
+            }
+        }
+        report = List.copyOf(lines);
+    }
+
+    private static String range(Extra e) {
+        return "Y " + e.minY + ".." + e.maxY;
+    }
+
+    /**
+     * One line per vein: what it is, then the blocks that were not found. A typo or a missing mod used to
+     * show only in the log, so a vein of plain stone looked like a bug of the mod.
+     */
+    private static void describe(List<String> lines, String name, Vein v, double size, @Nullable String where) {
+        StringBuilder line = new StringBuilder("  ").append(name).append(": ");
+        if (!v.enabled()) {
+            line.append("off");
+        } else {
+            if (where != null) line.append(where).append(", ");
+            line.append("size ").append(num(size)).append(", ore x").append(num(v.oreAmount()))
+                    .append(", raw x").append(num(v.rawAmount()));
+        }
+        lines.add(line.toString());
+        List<String> unknown = new ArrayList<>(), fallbacks = new ArrayList<>();
+        for (Palette p : List.of(v.ore(), v.raw(), v.filler())) {
+            for (String u : p.unknown()) if (!unknown.contains(u)) unknown.add(u);
+            if (p.fallback() != null && !fallbacks.contains(p.fallback())) fallbacks.add(p.fallback());
+        }
+        if (!v.enabled() || unknown.isEmpty()) return;
+        lines.add("    not in this game, left out: " + String.join(", ", unknown)
+                + (fallbacks.isEmpty() ? "" : " (a list with nothing left uses " + String.join(", ", fallbacks) + ")"));
+    }
+
+    private static String num(double d) {
+        return d == Math.rint(d) ? String.valueOf((long) d) : String.valueOf(d);
     }
 
     /** What the last rebuild found, for /oreveintweaker reload. */
     static List<String> report() {
-        Rules r = rules;
-        VeinFiles.Result f = files;
-        List<String> lines = new ArrayList<>();
-        if (r != null) {
-            for (Extra e : r.extras()) {
-                lines.add(String.format(java.util.Locale.ROOT, "  %s: Y %d..%d", e.key, e.minY, e.maxY));
-            }
-        }
-        if (f != null) f.errors().forEach(err -> lines.add("  SKIPPED " + err));
-        lines.add(0, (r == null ? 0 : r.extras().size()) + " extra veins on, folder: " + VeinFiles.dir());
-        return lines;
+        return report;
     }
 
     private static Vein vein(VeinConfig.Vein cfg, Block ore, Block raw, Block filler) {
