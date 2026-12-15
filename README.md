@@ -78,6 +78,20 @@ matches the installed version). A file takes the options above, and some are req
 | `raw_block` | optional; when left out, the raw blocks are made of the `ore` block |
 | `size`, `ore_amount`, `raw_block_amount` | optional, `1.0` when left out |
 | `enabled` | optional, `true` when left out |
+| `ore_deepslate` | optional: the ore in deepslate (a palette works too), below |
+| `seed` | optional, the file name when left out: decides the ribbons, below |
+
+An option the mod does not know (a misspelt name) is ignored, and `/oreveintweaker reload` names it
+under the vein.
+
+**`ore_deepslate`**: the ore to use in deepslate, the way vanilla does it: always below Y 0, never from
+Y 8, a mix in between. Without it, a vein that crosses Y 0 puts its stone ore in the middle of the
+deepslate. Only the ore changes: the raw blocks and the filler are the same at every height.
+
+```toml
+ore = "minecraft:coal_ore"
+ore_deepslate = "minecraft:deepslate_coal_ore"
+```
 
 ```toml
 # config/oreveintweaker/veins/zinc.toml
@@ -110,9 +124,11 @@ max_y = 60
   copper or iron veins. `size = 1` gives about as much vein as one vanilla type: they read the vein
   noises at the heights of iron's veins, where measured over a large area they come out at about four
   fifths of copper's volume and the same as iron's (see [How precise is it?](#how-precise-is-it)).
-- **The file name decides the ribbons.** A vein keeps its shape and its rolls whatever the other files
-  are, so adding or removing a file never moves the others. Renaming a file gives that vein new
-  ribbons, for the chunks generated afterwards.
+- **The seed decides the ribbons**: `seed = "zinc"`, or the file name when it is left out. A vein keeps
+  its shape and its rolls whatever the other files are, so adding or removing a file never moves the
+  others. To rename a file without changing its vein, set `seed` to the old name; to try other ribbons,
+  change the seed (for the chunks generated afterwards). Two veins with the same seed lie on top of each
+  other, and the reload report says so.
 - Where a new vein crosses a vanilla one, the vanilla vein wins. Where two new veins meet, the
   config's slots win, then the files in alphabetical order.
 - Each vein costs generation time: measured on 1.20.1, about **1-2% per vein** at 50 to 60 blocks of

@@ -11,6 +11,12 @@
   in the log. The same report goes to the log at start, once (it was printed twice).
 - **`_example.toml` is rewritten at every start**, so it always lists the options of the installed
   version (it was only written once, when the folder was created).
+- **`ore_deepslate`** in vein files: the ore to use in deepslate, as vanilla does (below Y 0, a mix up
+  to Y 8). A vein crossing Y 0 no longer puts stone ore in the middle of the deepslate.
+- **`seed`** in vein files: the ribbons came from the file name, so renaming a file changed its vein.
+  Left out, the seed is the file name: existing files generate exactly as before.
+- An option a vein file does not know (a misspelt name) is named by the reload report instead of being
+  silently ignored.
 - The `[extra_N]` slots of the config are kept for old configs, but newer options only go to vein files:
   their comment and the reload report say so.
 
