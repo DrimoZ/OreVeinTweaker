@@ -4,6 +4,7 @@ import com.electronwill.nightconfig.core.Config;
 import com.electronwill.nightconfig.core.file.FileConfig;
 import com.electronwill.nightconfig.toml.TomlFormat;
 import com.mojang.logging.LogUtils;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.fml.loading.FMLPaths;
 
 import java.io.IOException;
@@ -19,13 +20,18 @@ import java.util.stream.Stream;
  * A file that is wrong is skipped and reported, never half-applied; files starting with '_' are ignored.
  */
 final class VeinFiles {
-    /** @param oreDeepslate null when absent; {@code notes} are warnings for the reload report */
+    /**
+     * @param oreDeepslate null when absent
+     * @param dimensions   null when absent (where vanilla veins are); ids or "*"
+     * @param notes        warnings for the reload report
+     */
     record Spec(String name, String seed, boolean enabled, double size, double oreAmount, double rawAmount,
-                String ore, String oreDeepslate, String raw, String filler, int minY, int maxY, List<String> notes) {}
+                String ore, String oreDeepslate, String raw, String filler, int minY, int maxY,
+                List<String> dimensions, List<String> notes) {}
 
     // A key outside this list is reported, not fatal: an old file with a stray key keeps generating.
     private static final List<String> KEYS = List.of("enabled", "seed", "size", "ore_amount", "raw_block_amount",
-            "ore", "ore_deepslate", "raw_block", "filler", "min_y", "max_y");
+            "ore", "ore_deepslate", "raw_block", "filler", "min_y", "max_y", "dimensions");
 
     record Result(List<Spec> specs, List<String> errors) {}
 
@@ -61,9 +67,15 @@ final class VeinFiles {
             # seed lie on top of each other.
             seed = "example"
 
-            # Heights, at most 110 blocks apart. For a taller vein, use two files.
+            # Heights, any range. The vein thins out over the 20 blocks at each end, like vanilla ones.
             min_y = -60
             max_y = 40
+
+            # Optional: the dimensions the vein generates in, by id, or ["*"] for every one. Left out, the vein
+            # goes where vanilla makes its large veins: the Overworld. A dimension needs a normal terrain
+            # generator (not superflat or void); in the Nether the vein is in the netherrack, in the End in
+            # the end stone.
+            dimensions = ["minecraft:overworld", "minecraft:the_nether"]
             """;
 
     private VeinFiles() {}
@@ -107,11 +119,6 @@ final class VeinFiles {
         if (enabled != null && !(enabled instanceof Boolean)) throw new IllegalArgumentException("enabled must be true or false");
         int minY = integer(c, "min_y"), maxY = integer(c, "max_y");
         if (maxY < minY) throw new IllegalArgumentException("max_y is below min_y");
-        if (maxY - minY > VeinConfig.MAX_EXTRA_HEIGHT) {
-            LogUtils.getLogger().warn("[{}] {}.toml: max_y is more than {} above min_y, using {}", OreVeinTweaker.MOD_ID,
-                    name, VeinConfig.MAX_EXTRA_HEIGHT, minY + VeinConfig.MAX_EXTRA_HEIGHT);
-            maxY = minY + VeinConfig.MAX_EXTRA_HEIGHT;
-        }
         Object seed = c.get("seed");
         if (seed != null && (!(seed instanceof String s) || s.isBlank())) throw new IllegalArgumentException("seed must be a text, like \"zinc\"");
         // Without this, a misspelt option was silently ignored and the vein generated without it.
@@ -123,7 +130,25 @@ final class VeinFiles {
                 num(c, "size", 1, 0, VeinConfig.MAX_SIZE), num(c, "ore_amount", 1, 0, VeinConfig.MAX_ORE_AMOUNT),
                 num(c, "raw_block_amount", 1, 0, VeinConfig.MAX_RAW_AMOUNT),
                 palette(c, "ore", true), palette(c, "ore_deepslate", false), palette(c, "raw_block", false),
-                palette(c, "filler", true), minY, maxY, notes);
+                palette(c, "filler", true), minY, maxY, dimensions(c), notes);
+    }
+
+    /** A list of dimension ids (or one id), "*" meaning all; null when absent. Unknown ids just never match. */
+    private static List<String> dimensions(Config c) {
+        Object v = c.get("dimensions");
+        if (v == null) return null;
+        List<?> raw = v instanceof List<?> l ? l : List.of(v);
+        List<String> out = new ArrayList<>();
+        for (Object o : raw) {
+            String s = String.valueOf(o).trim();
+            if (!s.equals("*") && ResourceLocation.tryParse(s) == null) {
+                throw new IllegalArgumentException("dimensions: '" + s + "' is not a dimension id like \"minecraft:the_nether\"");
+            }
+            // "the_nether" alone means minecraft's, like everywhere else in the game.
+            out.add(s.equals("*") ? s : ResourceLocation.tryParse(s).toString());
+        }
+        if (out.isEmpty()) throw new IllegalArgumentException("dimensions is empty: leave it out, or list at least one");
+        return out;
     }
 
     private static double num(Config c, String key, double def, double min, double max) {
