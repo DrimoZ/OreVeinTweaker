@@ -18,6 +18,11 @@
 - **New veins in any dimension**: `dimensions = ["minecraft:the_nether"]` in a vein file, or `["*"]`.
   Left out, a vein stays in the Overworld as before. Checked in the Nether (in the netherrack), the
   End (in the end stone) and the Overworld, each vein only where it is listed.
+- **Biomes**: `biomes = ["#minecraft:is_mountain"]` and `except_biomes = ["minecraft:deep_dark"]`, ids or
+  tags, for every vein: vein files, `[copper]`, `[iron]` and the slots. Copper and iron also take
+  `dimensions` (it can only narrow down where vanilla makes them).
+- A dimension or biome name that the world does not have is reported at server start and by
+  `/oreveintweaker reload`, instead of silently never matching.
 - **No more height limit**: a vein can span any `min_y..max_y` (it was cut to 110 blocks). A file whose
   `max_y` was more than 110 above `min_y` now generates up to its `max_y`.
 - New veins now read vanilla's vein noises directly instead of through the Overworld's router (which

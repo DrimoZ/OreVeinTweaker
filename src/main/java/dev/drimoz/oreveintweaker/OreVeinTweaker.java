@@ -20,6 +20,7 @@ public class OreVeinTweaker {
 
         NeoForge.EVENT_BUS.addListener(Census::register);
         NeoForge.EVENT_BUS.addListener(VeinCommand::register);
+        NeoForge.EVENT_BUS.addListener(VeinCommand::onStarted);
         NeoForge.EVENT_BUS.addListener(Strip::register);
         NeoForge.EVENT_BUS.addListener(Strip::onTick);
         NeoForge.EVENT_BUS.addListener(Strip::onStop);

@@ -52,6 +52,9 @@ The options below are the same everywhere, in the main file and in a vein file:
 | `raw_block` | vanilla raw block | Block used as raw ore block (a palette works too). |
 | `filler` | granite / tuff | Block the ore sits in (a palette works too). |
 | `min_y`, `max_y` | none | New veins only: their height range (required in a vein file). |
+| `dimensions` | the Overworld | Dimensions the vein generates in, or `["*"]` for every one. [More below](#where-dimensions-and-biomes). |
+| `biomes` | every biome | Biomes the vein generates in, by id or `#tag`. |
+| `except_biomes` | none | Biomes the vein never generates in, by id or `#tag`. Wins over `biomes`. |
 
 **Order of effects.** `size` decides where veins are. Inside a vein, `ore_amount` decides ore vs
 filler, then `raw_block_amount` decides which ore becomes a raw block. Finally the blocks are swapped
@@ -75,7 +78,7 @@ matches the installed version). A file takes the options above, and some are req
 | `ore` | **required** |
 | `filler` | **required** |
 | `min_y`, `max_y` | **required**, any range |
-| `dimensions` | optional: where it generates, below; the Overworld when left out |
+| `dimensions`, `biomes`, `except_biomes` | optional: [where it generates](#where-dimensions-and-biomes); the whole Overworld when left out |
 | `raw_block` | optional; when left out, the raw blocks are made of the `ore` block |
 | `size`, `ore_amount`, `raw_block_amount` | optional, `1.0` when left out |
 | `enabled` | optional, `true` when left out |
@@ -124,8 +127,9 @@ max_y = 60
   one. Left out, a vein goes where vanilla makes its large veins, the Overworld, as before this option
   existed. In the Nether a vein is in the netherrack, in the End in the end stone, in a modded dimension
   in its own base block: never in lava, water or air. A dimension id that does not exist (a mod not
-  installed) simply never matches. Dimensions without a normal terrain generator (superflat, void,
-  some mods' own generators) get nothing.
+  installed) never matches, and the log says so at start. Dimensions without a normal terrain generator
+  (superflat, void, some mods' own generators) get nothing. Biomes narrow it further: see
+  [Where: dimensions and biomes](#where-dimensions-and-biomes).
 - They are built by vanilla's own vein algorithm, with their own ribbons: they do not follow the
   copper or iron veins. `size = 1` gives about as much vein as one vanilla type: they read the vein
   noises at the heights of iron's veins, where measured over a large area they come out at about four
@@ -140,11 +144,44 @@ max_y = 60
 - Each vein costs generation time: measured on 1.20.1, about **1-2% per vein** at 50 to 60 blocks of
   height. Past 16 veins the log says so. A dimension that no vein names costs nothing.
 
+### Where: dimensions and biomes
+
+Three options, for every vein, copper and iron included:
+
+```toml
+dimensions = ["minecraft:overworld", "minecraft:the_nether"]   # or ["*"] for every dimension
+biomes = ["#minecraft:is_mountain", "minecraft:meadow"]         # ids or #tags
+except_biomes = ["minecraft:deep_dark"]                         # wins over biomes
+```
+
+- **Left out** (or `[]` in the main config file), there is no limit: a new vein goes in the whole
+  Overworld, as before these options existed.
+- **A tag** covers every biome of a kind, modded ones included when the mod tags them:
+  `#minecraft:is_badlands`, `#forge:is_desert` on Forge, `#c:is_desert` on NeoForge.
+- **The biome is the one at the block**, the one F3 shows when you stand there. Underground that is
+  often a cave biome (`dripstone_caves`, `lush_caves`, `deep_dark`), not the biome on the surface
+  above. Biomes are stored on a grid of 4 blocks, so the edge of a vein that stops at a biome steps
+  by 4 blocks.
+- **Copper and iron**: their large veins only exist where vanilla makes them (the Overworld, or a
+  dimension a datapack gives them), so for them `dimensions` can only narrow that down, and `biomes`
+  removes the vein from the biomes it does not list.
+- **A name that this world does not have** (a typo, a mod not installed) never matches. Biomes and
+  dimensions are only known once a world is loaded, so the check runs at server start (in the log)
+  and on `/oreveintweaker reload` (in the chat):
+  ```
+    gems: not in this world, never matches: biome minecraft:desrt
+  ```
+
+Measured on a fresh world: a vein limited to `minecraft:plains` was found only in plains, one with
+`except_biomes = ["minecraft:plains"]` everywhere but plains, and copper with the same exception
+never in plains.
+
 ### The three slots in the config file
 
 `[extra_1]`, `[extra_2]` and `[extra_3]` in `config/oreveintweaker-common.toml` are the same thing
 inside the main file: the options above plus `min_y` and `max_y`, off by default, no more than three.
-They are kept so that existing configs keep working, but **only vein files get the newer options**,
+They are kept so that existing configs keep working, and take `dimensions` and the biomes like copper
+and iron, but **only vein files get the other newer options** (`seed`, `ore_deepslate`),
 and the reload report says so next to a slot that is on. For anything new, use a vein file: no limit,
 and one file per vein is easier to read and to share. The slots come filled with examples, so turning
 one on is a single line:
@@ -489,8 +526,11 @@ than at copper's.
   nothing to conflict with. It applies to whatever veins the world's generator produces. If a mod or
   datapack turns large veins off entirely, there is nothing left to tweak.
 - **Other dimensions**: vanilla only generates large veins in the Overworld, so `[copper]` and `[iron]`
-  only act there (or where a datapack enables them). New veins go in any dimension their `dimensions`
-  option names, including modded ones, as long as it has a normal terrain generator.
+  only act there (or where a datapack enables them); their own `dimensions` can only narrow that down.
+  New veins go in any dimension their `dimensions` option names, including modded ones, as long as it
+  has a normal terrain generator.
+- **Modded biomes** work by id or through their tags (`biomes = ["#forge:is_desert"]`), as long as the
+  biome mod places them with the game's own biome system, as Terralith and Biomes O' Plenty do.
 - **Mods that replace the vein generator**, such as Dynamic Ore Veins, change the same thing in a
   different way: use one or the other.
 - **Normal ore** is untouched: only the large veins are affected.

@@ -35,7 +35,7 @@ public abstract class OreVeinifierMixin {
         cir.setReturnValue(ctx -> {
             BlockState state = vanilla.calculate(ctx);
             if (state == null) return null;
-            BlockState placed = VeinRules.apply(state, ours.at(ctx.blockX(), ctx.blockY(), ctx.blockZ()));
+            BlockState placed = VeinRules.apply(state, ours.at(ctx.blockX(), ctx.blockY(), ctx.blockZ()), ctx);
             if (DevTools.ENABLED) DevTools.record(state, placed, ctx.blockX(), ctx.blockY(), ctx.blockZ());
             return placed;
         });
