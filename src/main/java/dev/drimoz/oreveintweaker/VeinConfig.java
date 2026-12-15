@@ -71,8 +71,11 @@ public final class VeinConfig {
         STRIP_KEEP_BEDROCK = b.comment("Keep bedrock.").define("keep_bedrock", true);
         STRIP_MIN_Y = b.comment("Lowest Y strip clears (the bottom of the world if lower).")
                 .defineInRange("min_y", -2032, -2032, 2031);
-        STRIP_MAX_Y = b.comment("Highest Y strip clears. `strip <radius> <min_y> <max_y>` overrides both for one run.")
-                .defineInRange("max_y", 64, -2032, 2031);
+        // The top of the world by default: at 64, dirt and grass added to `remove` stayed, and the run
+        // reported "Stripped 0 blocks" with nothing to say why.
+        STRIP_MAX_Y = b.comment("Highest Y strip clears (the top of the world if higher).",
+                        "`strip <radius> <min_y> <max_y>` overrides both for one run.")
+                .defineInRange("max_y", 2031, -2032, 2031);
         STRIP_RADIUS = b.comment("Radius in chunks when the command gives none.")
                 .defineInRange("default_radius", 2, 0, 16);
         b.pop();
