@@ -4,6 +4,8 @@
   "package": "dev.drimoz.oreveintweaker.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "ChunkAccessAccessor",
+    "NoiseChunkMixin",
     "OreVeinifierMixin"
   ],
   "injectors": {

@@ -26,6 +26,7 @@ public class OreVeinTweaker {
         if (DevTools.ENABLED) {
             NeoForge.EVENT_BUS.addListener(DevTools::register);
             NeoForge.EVENT_BUS.addListener(DevTools::measureToggle);
+            NeoForge.EVENT_BUS.addListener(DevTools::dimensionCheck);
         }
     }
 

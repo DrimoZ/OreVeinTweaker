@@ -74,7 +74,8 @@ matches the installed version). A file takes the options above, and some are req
 |---|---|
 | `ore` | **required** |
 | `filler` | **required** |
-| `min_y`, `max_y` | **required**, at most 110 apart |
+| `min_y`, `max_y` | **required**, any range |
+| `dimensions` | optional: where it generates, below; the Overworld when left out |
 | `raw_block` | optional; when left out, the raw blocks are made of the `ore` block |
 | `size`, `ore_amount`, `raw_block_amount` | optional, `1.0` when left out |
 | `enabled` | optional, `true` when left out |
@@ -117,9 +118,14 @@ max_y = 60
     zinc: Y -20..60, size 1.5, ore x1, raw x1
       not in this game, left out: create:zinc_ore, create:raw_zinc_block (a list with nothing left uses minecraft:stone)
   ```
-- A vein is at most **110 blocks tall** (`max_y - min_y`): vanilla's vein noises only exist over
-  that height. For a taller vein, use two files, one above the other. Veins thin out over the 20
-  blocks at each end, like vanilla ones.
+- **Any height**: `min_y` and `max_y` can be as far apart as you want. Veins thin out over the 20 blocks
+  at each end, like vanilla ones.
+- **Any dimension**: `dimensions = ["minecraft:the_nether", "minecraft:the_end"]`, or `["*"]` for every
+  one. Left out, a vein goes where vanilla makes its large veins, the Overworld, as before this option
+  existed. In the Nether a vein is in the netherrack, in the End in the end stone, in a modded dimension
+  in its own base block: never in lava, water or air. A dimension id that does not exist (a mod not
+  installed) simply never matches. Dimensions without a normal terrain generator (superflat, void,
+  some mods' own generators) get nothing.
 - They are built by vanilla's own vein algorithm, with their own ribbons: they do not follow the
   copper or iron veins. `size = 1` gives about as much vein as one vanilla type: they read the vein
   noises at the heights of iron's veins, where measured over a large area they come out at about four
@@ -132,8 +138,7 @@ max_y = 60
 - Where a new vein crosses a vanilla one, the vanilla vein wins. Where two new veins meet, the
   config's slots win, then the files in alphabetical order.
 - Each vein costs generation time: measured on 1.20.1, about **1-2% per vein** at 50 to 60 blocks of
-  height. Past 16 veins the log says so.
-- They generate wherever large veins do - the Overworld, unless a datapack says otherwise.
+  height. Past 16 veins the log says so. A dimension that no vein names costs nothing.
 
 ### The three slots in the config file
 
@@ -483,8 +488,9 @@ than at copper's.
 - **Terrain mods** (Terralith, Tectonic and others): the mod changes no worldgen file, so there is
   nothing to conflict with. It applies to whatever veins the world's generator produces. If a mod or
   datapack turns large veins off entirely, there is nothing left to tweak.
-- **Other dimensions**: vanilla only generates large veins in the Overworld. If a datapack enables
-  them elsewhere, the same settings, new veins included, apply there.
+- **Other dimensions**: vanilla only generates large veins in the Overworld, so `[copper]` and `[iron]`
+  only act there (or where a datapack enables them). New veins go in any dimension their `dimensions`
+  option names, including modded ones, as long as it has a normal terrain generator.
 - **Mods that replace the vein generator**, such as Dynamic Ore Veins, change the same thing in a
   different way: use one or the other.
 - **Normal ore** is untouched: only the large veins are affected.

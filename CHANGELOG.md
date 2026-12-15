@@ -15,6 +15,14 @@
   to Y 8). A vein crossing Y 0 no longer puts stone ore in the middle of the deepslate.
 - **`seed`** in vein files: the ribbons came from the file name, so renaming a file changed its vein.
   Left out, the seed is the file name: existing files generate exactly as before.
+- **New veins in any dimension**: `dimensions = ["minecraft:the_nether"]` in a vein file, or `["*"]`.
+  Left out, a vein stays in the Overworld as before. Checked in the Nether (in the netherrack), the
+  End (in the end stone) and the Overworld, each vein only where it is listed.
+- **No more height limit**: a vein can span any `min_y..max_y` (it was cut to 110 blocks). A file whose
+  `max_y` was more than 110 above `min_y` now generates up to its `max_y`.
+- New veins now read vanilla's vein noises directly instead of through the Overworld's router (which
+  stops at Y -60..51 and has none elsewhere). Checked equal to the bit over 200,000 points: existing
+  veins generate exactly the same blocks.
 - An option a vein file does not know (a misspelt name) is named by the reload report instead of being
   silently ignored.
 - The `[extra_N]` slots of the config are kept for old configs, but newer options only go to vein files:

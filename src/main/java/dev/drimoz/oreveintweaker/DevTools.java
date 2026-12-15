@@ -67,7 +67,13 @@ public final class DevTools {
      */
     static void measureToggle(ServerStartedEvent event) {
         ServerLevel level = event.getServer().overworld();
-        DensityFunction toggle = level.getChunkSource().randomState().router().veinToggle();
+        var state = level.getChunkSource().randomState();
+        var router = state.router();
+        DensityFunction toggle = router.veinToggle();
+        VeinRules.VeinNoises noises = VeinRules.VeinNoises.of(state);
+        // The new veins read the noises directly instead of through the router: where the router defines
+        // them (Y -60..50), the two must agree to the last bit, or existing veins would move. 0 = identical.
+        double toggleDiff = 0, ridgedDiff = 0, gapDiff = 0;
         RandomSource random = RandomSource.create(42);
         // Fine steps from 0 (sizes above 3 live below threshold 0.10), 0.05 steps above.
         double[] thresholds = new double[22];
@@ -83,8 +89,12 @@ public final class DevTools {
             int x = random.nextInt(40_000) - 20_000;
             int z = random.nextInt(40_000) - 20_000;
             int y = -60 + random.nextInt(111);
-            for (int e = 0; e < extraHits.length; e++) if (VeinRules.extraToggleHit(e, toggle, x, y, z)) extraHits[e]++;
-            double raw = toggle.compute(new DensityFunction.SinglePointContext(x, y, z));
+            for (int e = 0; e < extraHits.length; e++) if (VeinRules.extraToggleHit(e, noises, x, y, z)) extraHits[e]++;
+            var at = new DensityFunction.SinglePointContext(x, y, z);
+            double raw = toggle.compute(at);
+            toggleDiff = Math.max(toggleDiff, Math.abs(raw - noises.toggle(x, y, z)));
+            ridgedDiff = Math.max(ridgedDiff, Math.abs(router.veinRidged().compute(at) - noises.ridged(x, y, z)));
+            gapDiff = Math.max(gapDiff, Math.abs(router.veinGap().compute(at) - noises.gap(x, y, z)));
             double t = Math.abs(raw);
             for (int k = 0; k < thresholds.length; k++) if (t >= thresholds[k]) above[k]++;
             boolean resized = Math.abs(VeinRules.resizeToggle(raw)) >= 0.4;
@@ -99,6 +109,11 @@ public final class DevTools {
         LogUtils.getLogger().info(String.format(java.util.Locale.ROOT,
                 "[%s] vein volume vs vanilla with the current config: copper x%.2f, iron x%.2f",
                 OreVeinTweaker.MOD_ID, copperResized / (double) copperVanilla, ironResized / (double) ironVanilla));
+        boolean same = toggleDiff == 0 && ridgedDiff == 0 && gapDiff == 0;
+        String check = String.format(java.util.Locale.ROOT, "[%s] new vein noises vs vanilla's router over %d points:"
+                + " %s (largest difference: toggle %s, ridged %s, gap %s)", OreVeinTweaker.MOD_ID, samples,
+                same ? "identical" : "DIFFERENT", toggleDiff, ridgedDiff, gapDiff);
+        if (same) LogUtils.getLogger().info(check); else LogUtils.getLogger().error(check);
         for (int e = 0; e < extraHits.length; e++) {
             LogUtils.getLogger().info(String.format(java.util.Locale.ROOT, "[%s] %s volume vs vanilla copper: x%.2f",
                     OreVeinTweaker.MOD_ID, extras.get(e), extraHits[e] / (double) copperVanilla));
@@ -110,6 +125,50 @@ public final class DevTools {
                     above[k] / (double) samples));
         }
         LogUtils.getLogger().info(table.toString());
+    }
+
+    /**
+     * With OVT_DIMTEST=block,block,... in the environment: generates 8 x 8 fresh chunks in every dimension
+     * and logs how many of each block they hold, and between which heights. The check that a vein file
+     * generates in the dimensions it names, and only there, without a player.
+     */
+    static void dimensionCheck(ServerStartedEvent event) {
+        String spec = System.getenv("OVT_DIMTEST");
+        if (spec == null || spec.isBlank()) return;
+        java.util.List<Block> blocks = java.util.Arrays.stream(spec.split(","))
+                .map(s -> BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.tryParse(s.trim()))).toList();
+        for (ServerLevel level : event.getServer().getAllLevels()) {
+            // The End's land is the main island; elsewhere, far from spawn so the chunks are new.
+            int c0 = level.dimension() == net.minecraft.world.level.Level.END ? -2 : 3000;
+            long[] count = new long[blocks.size()];
+            int[] lo = new int[blocks.size()], hi = new int[blocks.size()];
+            java.util.Arrays.fill(lo, Integer.MAX_VALUE);
+            java.util.Arrays.fill(hi, Integer.MIN_VALUE);
+            BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+            for (int cx = c0; cx < c0 + 8; cx++) {
+                for (int cz = c0; cz < c0 + 8; cz++) {
+                    var chunk = level.getChunk(cx, cz);
+                    for (int y = level.getMinBuildHeight(); y < level.getMaxBuildHeight(); y++) {
+                        for (int x = 0; x < 16; x++) {
+                            for (int z = 0; z < 16; z++) {
+                                Block b = chunk.getBlockState(pos.set((cx << 4) + x, y, (cz << 4) + z)).getBlock();
+                                int i = blocks.indexOf(b);
+                                if (i < 0) continue;
+                                count[i]++;
+                                lo[i] = Math.min(lo[i], y);
+                                hi[i] = Math.max(hi[i], y);
+                            }
+                        }
+                    }
+                }
+            }
+            StringBuilder line = new StringBuilder("[" + OreVeinTweaker.MOD_ID + "] dimtest " + level.dimension().location() + ":");
+            for (int i = 0; i < blocks.size(); i++) {
+                line.append(' ').append(BuiltInRegistries.BLOCK.getKey(blocks.get(i)).getPath()).append('=').append(count[i]);
+                if (count[i] > 0) line.append(" (Y ").append(lo[i]).append("..").append(hi[i]).append(')');
+            }
+            LogUtils.getLogger().info(line.toString());
+        }
     }
 
     static void register(RegisterCommandsEvent event) {

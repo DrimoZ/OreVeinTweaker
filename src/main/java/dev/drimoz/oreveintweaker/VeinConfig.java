@@ -12,8 +12,6 @@ public final class VeinConfig {
     public static final double MAX_SIZE = 4.5;
     public static final double MAX_ORE_AMOUNT = 5.0;
     public static final double MAX_RAW_AMOUNT = 50.0;
-    // Vanilla's vein noises are only defined over Y -60..50: an extra vein is that slice, moved.
-    public static final int MAX_EXTRA_HEIGHT = 110;
 
     public static final ModConfigSpec SPEC;
     public static final Vein COPPER;
@@ -92,8 +90,7 @@ public final class VeinConfig {
                 false, ore, raw, filler);
         var extra = new Extra(vein,
                 b.comment("Lowest Y of the vein.").defineInRange("min_y", minY, -2032, 2031),
-                b.comment("Highest Y of the vein, at most " + MAX_EXTRA_HEIGHT + " above min_y.",
-                        "Veins thin out over the 20 blocks at each end, as vanilla ones do.")
+                b.comment("Highest Y of the vein. Veins thin out over the 20 blocks at each end, as vanilla ones do.")
                         .defineInRange("max_y", maxY, -2032, 2031));
         b.pop();
         return extra;
