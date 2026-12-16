@@ -177,7 +177,7 @@ public final class DevTools {
         for (ServerLevel level : event.getServer().getAllLevels()) {
             // The End's land is the main island; elsewhere, far from spawn so the chunks are new.
             int c0 = level.dimension() == net.minecraft.world.level.Level.END ? -2 : 3000;
-            long[] count = new long[blocks.size()];
+            long[] count = new long[blocks.size()], top = new long[blocks.size()];
             int[] lo = new int[blocks.size()], hi = new int[blocks.size()];
             java.util.Arrays.fill(lo, Integer.MAX_VALUE);
             java.util.Arrays.fill(hi, Integer.MIN_VALUE);
@@ -197,6 +197,8 @@ public final class DevTools {
                                 int i = blocks.indexOf(b);
                                 if (i < 0) continue;
                                 count[i]++;
+                                // The top solid block of its column, sea floor included: a vein the ground does not cover.
+                                if (y >= chunk.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR, bx, bz)) top[i]++;
                                 lo[i] = Math.min(lo[i], y);
                                 hi[i] = Math.max(hi[i], y);
                                 String biome = chunk.getNoiseBiome(QuartPos.fromBlock(bx), QuartPos.fromBlock(y), QuartPos.fromBlock(bz))
@@ -210,7 +212,7 @@ public final class DevTools {
             StringBuilder line = new StringBuilder("[" + OreVeinTweaker.MOD_ID + "] dimtest " + level.dimension().identifier() + ":");
             for (int i = 0; i < blocks.size(); i++) {
                 line.append("\n  ").append(BuiltInRegistries.BLOCK.getKey(blocks.get(i)).getPath()).append('=').append(count[i]);
-                if (count[i] > 0) line.append(" (Y ").append(lo[i]).append("..").append(hi[i]).append(") ").append(biomes.get(i));
+                if (count[i] > 0) line.append(" (Y ").append(lo[i]).append("..").append(hi[i]).append(", ").append(top[i]).append(" at the surface) ").append(biomes.get(i));
             }
             LogUtils.getLogger().info(line.toString());
         }
