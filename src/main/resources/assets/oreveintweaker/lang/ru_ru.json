@@ -1,0 +1,6 @@
+{
+  "key.category.oreveintweaker.keys": "Ore Vein Tweaker",
+  "key.oreveintweaker.strip_remove": "Strip: убирать блок в прицеле",
+  "key.oreveintweaker.strip_keep": "Strip: оставлять блок в прицеле",
+  "key.oreveintweaker.unavailable": "Strip из Ore Vein Tweaker здесь недоступен: на сервере нет мода, или вы не оператор"
+}

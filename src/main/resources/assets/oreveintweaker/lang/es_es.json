@@ -1,0 +1,6 @@
+{
+  "key.category.oreveintweaker.keys": "Ore Vein Tweaker",
+  "key.oreveintweaker.strip_remove": "Strip: quitar el bloque que miras",
+  "key.oreveintweaker.strip_keep": "Strip: conservar el bloque que miras",
+  "key.oreveintweaker.unavailable": "El strip de Ore Vein Tweaker no está disponible aquí: el servidor no tiene el mod, o no eres operador"
+}

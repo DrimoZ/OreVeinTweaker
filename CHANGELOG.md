@@ -29,6 +29,9 @@
   ribbons, shape, blocks and size; where the two overlap, it wins. One level only: a vein near itself,
   near a vein that is off or missing, near a vein that has its own `near`, or with no height in
   common, never generates, and the reload report says why.
+- **Two strip keys** (client, optional, unbound by default): add the block in sight to strip's `remove`
+  or `keep` list. They type the command, so the server still checks operator rights; on a server
+  without the mod they say so instead of "Unknown command". Names in the 7 languages of the mod.
 - A dimension or biome name that the world does not have is reported at server start and by
   `/oreveintweaker reload`, instead of silently never matching.
 - **No more height limit**: a vein can span any `min_y..max_y` (it was cut to 110 blocks). A file whose

@@ -29,6 +29,7 @@ What actually changed between branches is loader and vanilla API, never the logi
 | Census and strip commands | `ResourceLocation.tryParse`, `getMinBuildHeight()`, `hasPermission(2)`, `new ChunkPos(pos)`, `center.x`, `dimension().location()` | same | `Identifier.tryParse`, `getMinY()`, `Commands.hasPermission(LEVEL_GAMEMASTERS)`, `ChunkPos.containing(pos)`, `center.x()`, `dimension().identifier()` |
 | Census export | `new ClickEvent(Action.COPY_TO_CLIPBOARD, text)` | same | `new ClickEvent.CopyToClipboard(text)` |
 | Census language (`Census.t`), ore tags (`Census.nameOf`) | `player.getLanguage()` (a Forge patch), `state.getTags()` | `player.clientInformation().language()`, `state.getTags()` | `player.clientInformation().language()`, `state.tags()`, `TagKey.location()` |
+| Keys (`KeyBinds.java`, client only) | `RegisterKeyMappingsEvent` from Forge, `TickEvent.ClientTickEvent` (phase END), `new KeyMapping(name, key, "key.categories.oreveintweaker")`, `displayClientMessage(c, true)`, `FMLEnvironment.dist` | same from NeoForge, `ClientTickEvent.Post` | `KeyMapping.Category` (an `Identifier`, named by `key.category.oreveintweaker.keys` in the lang files) registered with `registerCategory`, `sendOverlayMessage(c)`, `FMLEnvironment.getDist()` |
 
 ## 26.3
 

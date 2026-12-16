@@ -148,7 +148,8 @@ Shorter recipes, every option in detail and how precise the numbers are:
 ![FAQ](https://raw.githubusercontent.com/DrimoZ/OreVeinTweaker/main/docs/store-art/header_faq.png)
 
 - **My existing world?** Only newly generated chunks change.
-- **Do players need the mod?** Not on a server. In singleplayer, yes.
+- **Do players need the mod?** Not on a server. In singleplayer, yes. On their client it only adds two
+  optional strip keys, unbound until set.
 - **Normal iron and copper ore?** Untouched - only the large veins.
 - **Other dimensions?** Vanilla's copper and iron veins are Overworld only; new veins go in any
   dimension you list, the Nether, the End and modded ones included.
