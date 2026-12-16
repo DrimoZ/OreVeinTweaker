@@ -550,6 +550,13 @@ mod, or `#tags` (`#forge:ores/gold`).
 `#tag`. The id and tag suggestions come from the game. Only blocks count: a pickaxe in your hotbar is
 ignored.
 
+**Two keys**, for players who also install the mod on their client: *Strip: remove the block in
+sight* and *Strip: keep the block in sight*, in Options > Controls under Ore Vein Tweaker, **unbound**
+until you pick a key. They type `strip remove add` / `strip keep add` for you, so they need what the
+command needs: the mod on the server and operator rights. Without either, the key says so on the action
+bar instead of "Unknown command". The server stays the one that decides: the keys send nothing the chat
+could not.
+
 ## How precise is it?
 
 The multipliers were calibrated against measurements of vanilla generation, then checked in game, in
