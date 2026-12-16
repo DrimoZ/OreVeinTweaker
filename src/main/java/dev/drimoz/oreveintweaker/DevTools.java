@@ -155,6 +155,53 @@ public final class DevTools {
                         OreVeinTweaker.MOD_ID, extras.get(e), hits / (double) n, n));
             }
         }
+        // OVT_SHAPEPNG=<folder>: a side view of each vein, drawn by the real algorithm, for the wiki's Shapes
+        // page. In game, a stripped area big enough to show a shape broke the client's rendering.
+        String png = System.getenv("OVT_SHAPEPNG");
+        if (png != null) {
+            var base = state.oreRandom();
+            int w = 256, d = 32, scale = 3;
+            for (int e = 0; e < extras.size(); e++) {
+                int[] h = VeinRules.extraHeights(e);
+                int ht = h[1] - h[0] + 1;
+                // The fullest of 24 random windows: one window alone is often empty, veins being large features.
+                int bx = 0, bz = 0;
+                long best = -1;
+                for (int t = 0; t < 24; t++) {
+                    int ox = random.nextInt(20_000), oz = random.nextInt(20_000);
+                    long c = 0;
+                    for (int s = 0; s < 4000; s++) {
+                        if (VeinRules.extraPlaces(e, noises, base, ox + random.nextInt(w), h[0] + random.nextInt(ht), oz + random.nextInt(d))) c++;
+                    }
+                    if (c > best) { best = c; bx = ox; bz = oz; }
+                }
+                var img = new java.awt.image.BufferedImage(w * scale, ht * scale, java.awt.image.BufferedImage.TYPE_INT_RGB);
+                var g = img.createGraphics();
+                g.setColor(new java.awt.Color(0x26, 0x28, 0x2c));
+                g.fillRect(0, 0, img.getWidth(), img.getHeight());
+                for (int x = 0; x < w; x++) {
+                    for (int y = 0; y < ht; y++) {
+                        for (int z = 0; z < d; z++) {
+                            if (!VeinRules.extraPlaces(e, noises, base, bx + x, h[0] + y, bz + z)) continue;
+                            float f = 1 - 0.65f * z / d; // the nearer, the brighter
+                            g.setColor(new java.awt.Color(Math.round(240 * f), Math.round(150 * f), Math.round(60 * f)));
+                            g.fillRect(x * scale, (ht - 1 - y) * scale, scale, scale);
+                            break;
+                        }
+                    }
+                }
+                g.dispose();
+                try {
+                    java.nio.file.Path out = java.nio.file.Path.of(png, extras.get(e).replace("vein:", "") + ".png");
+                    java.nio.file.Files.createDirectories(out.getParent());
+                    javax.imageio.ImageIO.write(img, "png", out.toFile());
+                    LogUtils.getLogger().info("[{}] shape picture: {} ({} x {} blocks, {} deep, from {} {})",
+                            OreVeinTweaker.MOD_ID, out, w, ht, d, bx, bz);
+                } catch (java.io.IOException ex) {
+                    LogUtils.getLogger().error("[{}] shape picture failed: {}", OreVeinTweaker.MOD_ID, ex.toString());
+                }
+            }
+        }
         StringBuilder table = new StringBuilder("[" + OreVeinTweaker.MOD_ID + "] |vein_toggle| >= a, over "
                 + samples + " samples, Y -60..50:");
         for (int k = 0; k < thresholds.length; k++) {

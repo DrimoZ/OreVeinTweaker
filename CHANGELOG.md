@@ -2,6 +2,8 @@
 
 ## 1.4.0 (in progress)
 
+- **The guide moved to the [GitHub wiki](https://github.com/DrimoZ/OreVeinTweaker/wiki)**: every option,
+  recipe and measurement, with a page per subject and pictures of the shapes. The README is now short.
 - **`strip` clears the whole height of the world by default.** `[strip] max_y` used to be 64, so dirt
   and grass added to the `remove` list were never cleared. **An existing config keeps 64**: set
   `max_y = 2031` (cut to the top of the world) to get the new default.
