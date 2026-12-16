@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.4.0 (in progress)
+## 1.4.0
 
 - **The guide moved to the [GitHub wiki](https://github.com/DrimoZ/OreVeinTweaker/wiki)**: every option,
   recipe and measurement, with a page per subject and pictures of the shapes. The README is now short.
