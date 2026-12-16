@@ -125,6 +125,10 @@ max_y = 60
   ```
 - **Any height**: `min_y` and `max_y` can be as far apart as you want. Veins thin out over the 20 blocks
   at each end, like vanilla ones.
+- **Never on top of the ground**: a vein that reaches the surface stops just under the grass, sand or
+  sea floor; hills and mountains keep their veins inside. Measured on a vein set to Y 0..200: 98% of its
+  blocks kept, and 93% fewer blocks left in the open. The rest were opened later by a cave, a ravine or
+  a lake, as these open the stone around them; cave walls and floors deeper down are unchanged.
 - **Any dimension**: `dimensions = ["minecraft:the_nether", "minecraft:the_end"]`, or `["*"]` for every
   one. Left out, a vein goes where vanilla makes its large veins, the Overworld, as before this option
   existed. In the Nether a vein is in the netherrack, in the End in the end stone, in a modded dimension

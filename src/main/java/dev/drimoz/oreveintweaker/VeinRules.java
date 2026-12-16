@@ -1,6 +1,7 @@
 package dev.drimoz.oreveintweaker;
 
 import com.mojang.logging.LogUtils;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.Registry;
@@ -274,6 +275,8 @@ public final class VeinRules {
     private static volatile Rules rules;
     private static volatile List<String> report = List.of();
     private static final int MANY_VEINS = 16;
+    /** How far below the noise chunk's surface estimate (which is low: hills rise above it) the check starts. */
+    static final int SURFACE_MARGIN = 8;
 
     private VeinRules() {}
 
@@ -409,6 +412,14 @@ public final class VeinRules {
             // Last, being the dearest test: only blocks the vein would fill look their biome up. Out of its
             // biomes, the next vein still gets its chance here.
             if (e.vein.where().biomeLimited() && (chunk == null || !e.vein.where().biomeAllows(chunk, x, y, z))) continue;
+            // Veins are placed before the ground (grass, sand, dirt) is laid, which only covers stone: a vein
+            // block left as the top of its column stuck out of the desert. Near the surface, a block is not
+            // placed when the one above is air or water. The noise chunk fills each column from the top down,
+            // so that block is already final. Deeper, cave floors keep their veins.
+            if (chunk != null && ctx instanceof NoiseChunk nc && y >= nc.preliminarySurfaceLevel(x, z) - SURFACE_MARGIN) {
+                BlockState above = chunk.getBlockState(new BlockPos(x, y + 1, z));
+                if (above.isAir() || !above.getFluidState().isEmpty()) continue;
+            }
             double richness = Mth.clampedMap(t, 0.4, 0.6, 0.1, 0.3);
             Role role = random.nextFloat() < richness && n.gap(ax, ay, az) > -0.3
                     ? (random.nextFloat() < 0.02F ? Role.RAW : Role.ORE) : Role.FILLER;

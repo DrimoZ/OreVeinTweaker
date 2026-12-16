@@ -34,6 +34,9 @@
   without the mod they say so instead of "Unknown command". Names in the 7 languages of the mod.
 - A dimension or biome name that the world does not have is reported at server start and by
   `/oreveintweaker reload`, instead of silently never matching.
+- **New veins no longer stick out of the ground.** A vein reaching the surface left blocks of it on top
+  of the sand or grass, which only cover stone. Near the surface a vein block is no longer placed where
+  the block above is air or water: 93% fewer exposed blocks, 98% of the vein kept.
 - **No more height limit**: a vein can span any `min_y..max_y` (it was cut to 110 blocks). A file whose
   `max_y` was more than 110 above `min_y` now generates up to its `max_y`.
 - New veins now read vanilla's vein noises directly instead of through the Overworld's router (which
