@@ -1,0 +1,6 @@
+{
+  "key.categories.oreveintweaker": "Ore Vein Tweaker",
+  "key.oreveintweaker.strip_remove": "Strip：移除准星所指方块",
+  "key.oreveintweaker.strip_keep": "Strip：保留准星所指方块",
+  "key.oreveintweaker.unavailable": "此处无法使用 Ore Vein Tweaker 的 strip：服务器没有安装此模组，或你不是管理员"
+}

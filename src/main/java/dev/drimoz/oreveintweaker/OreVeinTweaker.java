@@ -1,6 +1,8 @@
 package dev.drimoz.oreveintweaker;
 
+import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
@@ -25,6 +27,8 @@ public class OreVeinTweaker {
         MinecraftForge.EVENT_BUS.addListener(Strip::register);
         MinecraftForge.EVENT_BUS.addListener(Strip::onTick);
         MinecraftForge.EVENT_BUS.addListener(Strip::onStop);
+        // The only client part, and optional: the keys type the strip commands. A server never loads it.
+        if (FMLEnvironment.dist == Dist.CLIENT) KeyBinds.register(bus);
         if (DevTools.ENABLED) {
             MinecraftForge.EVENT_BUS.addListener(DevTools::register);
             MinecraftForge.EVENT_BUS.addListener(DevTools::measureToggle);
