@@ -23,15 +23,16 @@ final class VeinFiles {
     /**
      * @param oreDeepslate null when absent
      * @param dimensions   null when absent (where vanilla veins are); ids or "*"
+     * @param near         null when absent; a vein's name, "copper" or "iron"
      * @param notes        warnings for the reload report
      */
     record Spec(String name, String seed, boolean enabled, double size, double oreAmount, double rawAmount,
                 String ore, String oreDeepslate, String raw, String filler, int minY, int maxY, VeinRules.Shape shape,
-                List<String> dimensions, List<String> biomes, List<String> exceptBiomes, List<String> notes) {}
+                List<String> dimensions, List<String> biomes, List<String> exceptBiomes, String near, List<String> notes) {}
 
     // A key outside this list is reported, not fatal: an old file with a stray key keeps generating.
     private static final List<String> KEYS = List.of("enabled", "seed", "size", "ore_amount", "raw_block_amount",
-            "ore", "ore_deepslate", "raw_block", "filler", "min_y", "max_y", "shape", "dimensions", "biomes", "except_biomes");
+            "ore", "ore_deepslate", "raw_block", "filler", "min_y", "max_y", "shape", "dimensions", "biomes", "except_biomes", "near");
 
     record Result(List<Spec> specs, List<String> errors) {}
 
@@ -90,6 +91,12 @@ final class VeinFiles {
             biomes = ["#minecraft:is_mountain", "minecraft:meadow"]
             # Optional: the biomes the vein never generates in, same format. Wins over `biomes`.
             except_biomes = ["minecraft:deep_dark"]
+
+            # Optional: the vein only generates inside the zones of another vein - the name of its file
+            # (without .toml), or "copper" / "iron" for vanilla's - so the two mix, like anthracite in coal.
+            # This vein keeps its own ribbons, shape, blocks and size: `near` only limits where it can be.
+            # The other vein must not have a `near` of its own. Left out, the vein goes anywhere.
+            near = "coal"
             """;
 
     private VeinFiles() {}
@@ -135,6 +142,10 @@ final class VeinFiles {
         if (maxY < minY) throw new IllegalArgumentException("max_y is below min_y");
         Object seed = c.get("seed");
         if (seed != null && (!(seed instanceof String s) || s.isBlank())) throw new IllegalArgumentException("seed must be a text, like \"zinc\"");
+        Object near = c.get("near");
+        if (near != null && (!(near instanceof String s) || s.isBlank())) {
+            throw new IllegalArgumentException("near must be the name of another vein file, or \"copper\" or \"iron\"");
+        }
         // Without this, a misspelt option was silently ignored and the vein generated without it.
         List<String> notes = new ArrayList<>();
         for (String key : c.valueMap().keySet()) {
@@ -144,7 +155,8 @@ final class VeinFiles {
                 num(c, "size", 1, 0, VeinConfig.MAX_SIZE), num(c, "ore_amount", 1, 0, VeinConfig.MAX_ORE_AMOUNT),
                 num(c, "raw_block_amount", 1, 0, VeinConfig.MAX_RAW_AMOUNT),
                 palette(c, "ore", true), palette(c, "ore_deepslate", false), palette(c, "raw_block", false),
-                palette(c, "filler", true), minY, maxY, shape(c), ids(c, "dimensions"), ids(c, "biomes"), ids(c, "except_biomes"), notes);
+                palette(c, "filler", true), minY, maxY, shape(c), ids(c, "dimensions"), ids(c, "biomes"), ids(c, "except_biomes"),
+                near == null ? null : ((String) near).trim().replaceFirst("\\.toml$", ""), notes);
     }
 
     private static VeinRules.Shape shape(Config c) {
