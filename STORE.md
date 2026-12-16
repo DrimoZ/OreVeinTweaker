@@ -1,10 +1,8 @@
 # Store copy
 
 Paste-ready text for the CurseForge (and Modrinth) project page. Short on purpose: it sells the mod
-and gets a player started; everything else - every option in detail, precision, compatibility - is in
-`README.md`, which the page links to as the full guide. Every claim here is something the mod does
-today; check numbers against `VeinConfig.java` / `VeinRules.java` and `CHANGELOG.md` before changing
-one.
+and gets a player started. Every option, number and recipe lives in the GitHub wiki only
+(https://github.com/DrimoZ/OreVeinTweaker/wiki), which the page links to: change them there, never here.
 
 The banner and section headers are `docs/store-art/`, from `java tools/Banners.java`, linked from GitHub.
 
@@ -41,6 +39,9 @@ tuff, studded with raw ore blocks. **Ore Vein Tweaker** lets you decide what the
 - 💎 **Richer or poorer** - more ore and raw blocks, or fewer
 - 🧱 **Rebuild them** from any block of any mod - zinc veins for Create, gold veins...
 - ✨ **Add new veins** - as many as you want, one small file each, at the heights you choose
+- 🗺️ **Anywhere you want** - the Nether, the End, modded dimensions; only in some biomes, or never in some
+- 🏛️ **Other shapes** - upright columns, flat layers or solid masses instead of ribbons
+- 🔗 **Veins that follow veins** - anthracite only where there is coal
 - 🎲 **Mix blocks** - `"create:zinc_ore*3, minecraft:copper_ore"`: weighted palettes for ore, raw blocks and filler
 - 📊 **Count your ores** - `/oreveintweaker census` shows how much of each ore is around you, even with dozens of modded ores: a short summary in the chat, a web page with everything (sortable, by mod, by height, grouped by ore: a mod's dense or per-stone variants add up to one row) and CSV files, and a comparison of two configs. In English, French, Spanish, German, Portuguese, Russian and Chinese
 
@@ -57,93 +58,28 @@ Works with terrain mods like Terralith and Tectonic.
 
 ![Options](https://raw.githubusercontent.com/DrimoZ/OreVeinTweaker/main/docs/store-art/header_options.png)
 
-`config/oreveintweaker-common.toml` tunes the two vanilla veins, `[copper]` and `[iron]`. **Every new
-vein is its own small file** in `config/oreveintweaker/veins/` - as many as you want, the first launch
-writes an example to copy, `/oreveintweaker reload` applies them. Every option is explained inside the
-files. (Three older slots, `[extra_1]` to `[extra_3]`, still work in the main file.)
+`config/oreveintweaker-common.toml` tunes the two vanilla veins. **Every new vein is its own small
+file** in `config/oreveintweaker/veins/` - the first launch writes an example to copy, and
+`/oreveintweaker reload` applies them. Every option is explained inside the files, and in the wiki:
 
-| Option | Default | Effect |
-|---|---|---|
-| `enabled` | `true` | `false` removes the vein |
-| `size` | `1.0` | Vein volume: `2` = twice, `0.5` = half |
-| `ore_amount` | `1.0` | Ore vs filler: `2` = twice the ore |
-| `raw_block_amount` | `1.0` | Raw blocks: `5` = five times as many |
-| `ore`, `raw_block`, `filler` | vanilla | Any block, from any mod, or a weighted list |
-| `min_y`, `max_y` | none | New veins only: their height (required) |
+- [Config file](https://github.com/DrimoZ/OreVeinTweaker/wiki/Config-file) - copper and iron: off, size, richness, blocks
+- [Vein files](https://github.com/DrimoZ/OreVeinTweaker/wiki/Vein-files) - every option of a new vein
+- [Shapes](https://github.com/DrimoZ/OreVeinTweaker/wiki/Shapes) - ribbons, columns, layers, masses
+- [Where veins generate](https://github.com/DrimoZ/OreVeinTweaker/wiki/Where-veins-generate) - dimensions, biomes, and veins only near another one
 
 ![Recipes](https://raw.githubusercontent.com/DrimoZ/OreVeinTweaker/main/docs/store-art/header_recipes.png)
 
-Four complete setups, one per kind of modpack. The parts for `[copper]` and `[iron]` go in the matching
-section of `config/oreveintweaker-common.toml`, in place of the same key; anything you do not paste
-stays as it is. A new vein is a file of its own, named in the first line.
-
-**⚔️ Expert pack - rare veins, each one a jackpot**
+**Gold veins at iron's heights**: one file, five lines.
 ```toml
-[copper]
-    size = 0.5              # half as many copper veins...
-    ore_amount = 2.0        # ...with twice the ore inside
-    raw_block_amount = 3.0  # and three times the raw blocks
-[iron]
-    size = 0.4
-    ore_amount = 2.5
-    raw_block_amount = 3.0
-```
-
-**⚙️ Create pack - zinc gets its own veins**
-```toml
-# config/oreveintweaker/veins/zinc.toml
-# Copper and iron stay vanilla. Zinc veins run in calcite, through the copper heights.
-size = 0.8                          # a bit rarer than copper
-ore = "create:zinc_ore"
-raw_block = "create:raw_zinc_block"
-filler = "minecraft:calcite"
-min_y = 0
-max_y = 70
-```
-
-**💰 Gold rush - the deep is gold and redstone**
-```toml
-# config/oreveintweaker-common.toml
-# The iron veins become gold veins, a little poorer since gold is precious...
-[iron]
-    ore = "minecraft:deepslate_gold_ore"
-    raw_block = "minecraft:raw_gold_block"
-    ore_amount = 0.6
-```
-```toml
-# config/oreveintweaker/veins/deep_redstone.toml
-# ...and redstone veins in calcite join them, deep down.
-ore = "minecraft:deepslate_redstone_ore"
-raw_block = "minecraft:redstone_block"
-filler = "minecraft:calcite"
+# config/oreveintweaker/veins/gold.toml
+ore = "minecraft:deepslate_gold_ore"
+raw_block = "minecraft:raw_gold_block"
+filler = "minecraft:smooth_basalt"
 min_y = -60
-max_y = -20
+max_y = -10
 ```
 
-**🏛️ Builder pack - huge stone bands, no free ore**
-```toml
-# config/oreveintweaker-common.toml
-# The veins stay as wide decorative ribbons of granite and tuff...
-[copper]
-    size = 2.5
-    ore_amount = 0.0
-[iron]
-    size = 2.5
-    ore_amount = 0.0
-```
-```toml
-# config/oreveintweaker/veins/dripstone.toml
-# ...and a third kind of ribbon, in dripstone. The ore is required but never appears: ore_amount is 0.
-size = 2.0
-ore_amount = 0.0
-ore = "minecraft:coal_ore"
-filler = "minecraft:dripstone_block"
-min_y = 0
-max_y = 60
-```
-
-Shorter recipes, every option in detail and how precise the numbers are:
-**[the full guide](https://github.com/DrimoZ/OreVeinTweaker#readme)**.
+More, from one line to a whole modpack: **[Recipes](https://github.com/DrimoZ/OreVeinTweaker/wiki/Recipes)**.
 
 ![FAQ](https://raw.githubusercontent.com/DrimoZ/OreVeinTweaker/main/docs/store-art/header_faq.png)
 
@@ -168,12 +104,23 @@ Shorter recipes, every option in detail and how precise the numbers are:
 | 1.21.1 | NeoForge 21.1.252+ | 21 |
 | 26.1.2 | NeoForge 26.1.2.112+ | 25 |
 
-[Full guide](https://github.com/DrimoZ/OreVeinTweaker#readme) ·
+[Full guide](https://github.com/DrimoZ/OreVeinTweaker/wiki) ·
 [Source](https://github.com/DrimoZ/OreVeinTweaker) ·
 [Report a bug](https://github.com/DrimoZ/OreVeinTweaker/issues)
 
 <!-- End of the pasted description. -->
 
+
+## Release checklist: 1.4.0
+
+- [ ] Version `1.4.0` in `gradle.properties` on the three branches, `## 1.4.0` heading in `CHANGELOG.md`.
+- [ ] Three jars from `gradlew build`, each with the `## 1.4.0` section of `CHANGELOG.md`, on CurseForge,
+      Modrinth and the GitHub release `v1.4.0`.
+- [ ] The description above pasted again on CurseForge and Modrinth (new feature lines, links to the wiki).
+- [ ] The wiki pushed at the same time, so it describes the published version. Its pages mark what is
+      new with **(1.4.0)**.
+- [ ] Environment unchanged: **Server** required, **client optional** - the client now only adds the two
+      strip keys.
 
 ## Release checklist: 1.3.0
 
