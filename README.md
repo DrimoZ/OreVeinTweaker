@@ -80,6 +80,7 @@ matches the installed version). A file takes the options above, and some are req
 | `min_y`, `max_y` | **required**, any range |
 | `dimensions`, `biomes`, `except_biomes` | optional: [where it generates](#where-dimensions-and-biomes); the whole Overworld when left out |
 | `shape` | optional: `"ribbon"`, `"column"`, `"layer"` or `"mass"`, [below](#shapes); `"ribbon"` when left out |
+| `near` | optional: only inside the zones of another vein, [below](#near-another-vein); anywhere when left out |
 | `raw_block` | optional; when left out, the raw blocks are made of the `ore` block |
 | `size`, `ore_amount`, `raw_block_amount` | optional, `1.0` when left out |
 | `enabled` | optional, `true` when left out |
@@ -140,8 +141,8 @@ max_y = 60
   others. To rename a file without changing its vein, set `seed` to the old name; to try other ribbons,
   change the seed (for the chunks generated afterwards). Two veins with the same seed lie on top of each
   other, and the reload report says so.
-- Where a new vein crosses a vanilla one, the vanilla vein wins. Where two new veins meet, the
-  config's slots win, then the files in alphabetical order.
+- Where a new vein crosses a vanilla one, the vanilla vein wins. Where two new veins meet, a vein with
+  [`near`](#near-another-vein) wins, then the config's slots, then the files in alphabetical order.
 - Each vein costs generation time: measured on 1.20.1, about **1-2% per vein** at 50 to 60 blocks of
   height. Past 16 veins the log says so. A dimension that no vein names costs nothing.
 
@@ -170,6 +171,43 @@ little bigger than asked.
 
 A tall `column` needs a tall height range to show: in 40 blocks of height, a pillar is cut by the
 thinning at both ends. A `layer` reads best with `min_y`/`max_y` 30 to 60 blocks apart.
+
+### Near another vein
+
+```toml
+# config/oreveintweaker/veins/anthracite.toml: anthracite only where there is coal
+near = "coal"        # another vein file's name (without .toml), or "copper" / "iron" for vanilla's
+ore = "mymod:anthracite_ore"
+filler = "minecraft:basalt"
+min_y = -20
+max_y = 30
+```
+
+The vein only generates inside the **zones** of the other one: the parts of the world where that vein
+can be, the ribbons and the stone between them. The two mix, as anthracite mixes into coal.
+
+- **It keeps everything else of its own**: ribbons, shape, blocks, `size`, heights and biomes. `near`
+  only removes it from outside the other vein's zones, so it places fewer blocks than its `size`
+  alone says: measured, a size 1 vein near a size 1 vein keeps about a tenth of its blocks, near a
+  size 4.5 vein about two fifths. For more of it, raise its `size`; to spread it further, raise the
+  other vein's.
+- **Where the two overlap, the `near` vein wins** the block, so it is never hidden by the vein it
+  follows.
+- **The other vein's limits count**: its heights, its dimensions and its biomes. Near `copper`, a vein
+  only appears from Y 0 to 50, near `iron` from Y -60 to -8: the heights of their large veins.
+- **One level only**: the other vein must not have a `near` of its own. A vein near itself, near a
+  vein that is off or missing, or with no height in common with it, never generates, and
+  `/oreveintweaker reload` says why:
+  ```
+    anthracite: Y -20..30, near coal, size 1, ore x1, raw x1
+      near coal: no vein of that name is on, so it never generates
+  ```
+- It reads the noises, never the blocks already placed: a chunk does not depend on its neighbours, and
+  the result is the same whatever order chunks generate in.
+
+Measured on a fresh world, with a twin vein sharing its seed but without `near`: of the blocks the
+twin's ribbons hold, 41% were inside the zones of a size 4.5 master and went to the `near` vein, the
+rest stayed with the twin, as the algorithm predicts (42%).
 
 ### Where: dimensions and biomes
 
