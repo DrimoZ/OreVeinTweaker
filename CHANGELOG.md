@@ -24,6 +24,11 @@
 - **`shape`** in vein files: `"column"` (pillars), `"layer"` (flat sheets), `"mass"` (solid blobs, no
   ribbons) or `"ribbon"`, vanilla's and the default. `size` means the same for all of them: measured,
   within 3% of a ribbon vein's blocks for column and layer, 3 to 6% under for mass.
+- **`near`** in vein files: `near = "coal"` makes a vein generate only inside the zones of another vein
+  file, or of vanilla's `"copper"` or `"iron"`, so the two mix (anthracite in coal). It keeps its own
+  ribbons, shape, blocks and size; where the two overlap, it wins. One level only: a vein near itself,
+  near a vein that is off or missing, near a vein that has its own `near`, or with no height in
+  common, never generates, and the reload report says why.
 - A dimension or biome name that the world does not have is reported at server start and by
   `/oreveintweaker reload`, instead of silently never matching.
 - **No more height limit**: a vein can span any `min_y..max_y` (it was cut to 110 blocks). A file whose

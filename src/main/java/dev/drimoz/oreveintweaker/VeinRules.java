@@ -200,6 +200,8 @@ public final class VeinRules {
         final Vein vein;
         final int minY, maxY;
         final Shape shape;
+        /** The vein this one only generates near; set by rebuild before the snapshot is published. */
+        @Nullable Master near;
         private volatile Seeded seeded;
 
         private record Seeded(PositionalRandomFactory base, PositionalRandomFactory forked) {}
@@ -232,6 +234,37 @@ public final class VeinRules {
             }
             return s.forked();
         }
+    }
+
+    /**
+     * What `near` points at: a vein file (or slot), or vanilla's copper (sign 1) or iron (sign -1). The slave
+     * only generates in its zone - where the master's toggle passes, before its ribbons and rolls - so the
+     * two mix, and it is decided from the noises alone: it never depends on what a neighbour chunk placed.
+     */
+    private record Master(String name, @Nullable Extra file, @Nullable Vein vanilla, int sign) {
+        int minY() { return file != null ? file.minY : sign > 0 ? 0 : -60; } // vanilla's VeinType heights
+        int maxY() { return file != null ? file.maxY : sign > 0 ? 50 : -8; }
+
+        Vein vein() { return file != null ? file.vein : vanilla; }
+
+        boolean in(@Nullable Identifier dim, boolean vanillaVeins) {
+            return file != null ? file.vein.where().in(dim, vanillaVeins)
+                    : vanillaVeins && vanilla.enabled() && vanilla.where().in(dim, true);
+        }
+
+        boolean zone(VeinNoises n, @Nullable ChunkAccess chunk, int x, int y, int z) {
+            if (y < minY() || y > maxY()) return false;
+            // Vanilla's copper and iron read the toggle unshifted; VeinNoises equals the router's there.
+            double t = file != null ? n.toggle(file.nx(x), file.ny(y), file.nz(z)) : sign * n.toggle(x, y, z);
+            if (t <= 0 || t + vein().shift() + edge(y, minY(), maxY()) < 0.4) return false;
+            Bounds w = vein().where();
+            return !w.biomeLimited() || chunk != null && w.biomeAllows(chunk, x, y, z);
+        }
+    }
+
+    /** Vanilla's thinning over the 20 blocks at each end of a vein's heights. */
+    private static double edge(int y, int minY, int maxY) {
+        return Mth.clampedMap(Math.min(maxY - y, y - minY), 0, 20, -0.2, 0);
     }
 
     private record Rules(Map<Block, Entry> byVanillaBlock, Vein copper, Vein iron, List<Extra> extras) {}
@@ -338,7 +371,8 @@ public final class VeinRules {
                                                         RandomState state) {
         Rules r = rules;
         if (r == null) return null;
-        List<Extra> here = r.extras().stream().filter(e -> e.vein.where().in(dim, vanillaVeins)).toList();
+        List<Extra> here = r.extras().stream().filter(e -> e.vein.where().in(dim, vanillaVeins)
+                && (e.near == null || e.near.in(dim, vanillaVeins))).toList();
         if (here.isEmpty()) return null;
         VeinNoises noises = VeinNoises.of(state);
         PositionalRandomFactory base = state.oreRandom();
@@ -366,11 +400,12 @@ public final class VeinRules {
             double t = n.toggle(ax, ay, az);
             if (t <= 0) continue;
             t += e.vein.shift();
-            int edge = Math.min(e.maxY - y, y - e.minY);
-            if (t + Mth.clampedMap(edge, 0, 20, -0.2, 0) < 0.4) continue;
+            if (t + edge(y, e.minY, e.maxY) < 0.4) continue;
             RandomSource random = e.random(base).at(x, y, z);
             // Mass fills the zone itself: no ribbons, and none of the 30% holes either, so its blobs are solid.
             if (!e.shape.fill && (random.nextFloat() > 0.7F || n.ridged(ax, ay, az) >= 0)) continue;
+            // After the ribbons, which few points pass: one more noise read, on those only.
+            if (e.near != null && !e.near.zone(n, chunk, x, y, z)) continue;
             // Last, being the dearest test: only blocks the vein would fill look their biome up. Out of its
             // biomes, the next vein still gets its chance here.
             if (e.vein.where().biomeLimited() && (chunk == null || !e.vein.where().biomeAllows(chunk, x, y, z))) continue;
@@ -495,6 +530,7 @@ public final class VeinRules {
         // the file sets one - so adding or removing another file never moves a vein.
         VeinFiles.Result loaded = VeinFiles.load();
         Map<String, String> seeds = new HashMap<>();
+        Map<VeinFiles.Spec, Extra> files = new LinkedHashMap<>();
         for (VeinFiles.Spec s : loaded.specs()) {
             if (!s.enabled()) continue;
             Palette ore = Palette.parse(s.ore(), Blocks.STONE);
@@ -505,13 +541,30 @@ public final class VeinRules {
                             Palette.parse(s.filler(), Blocks.STONE), Bounds.of(s.dimensions(), s.biomes(), s.exceptBiomes())),
                     s.minY(), s.maxY(), s.shape());
             extras.add(e);
+            files.put(s, e);
+        }
+        // `near` names any vein, so it is resolved once they all exist.
+        Map<String, Extra> byName = new HashMap<>();
+        extras.forEach(e -> byName.put(e.name, e));
+        Set<String> slaves = new HashSet<>();
+        files.keySet().forEach(s -> { if (s.near() != null) slaves.add(s.name()); });
+        files.forEach((s, e) -> {
+            String problem = s.near() == null ? null : near(e, s.near(), byName, slaves, copper, iron);
             describe(lines, s.name(), e.vein, s.size(), range(e)
                     + (s.shape() == Shape.RIBBON ? "" : ", " + s.shape().name().toLowerCase(java.util.Locale.ROOT))
+                    + (s.near() == null ? "" : ", near " + s.near())
                     + (s.seed().equals(s.name()) ? "" : ", seed " + s.seed()));
+            // Left out rather than generated everywhere: a typo in `near` would have filled the world with it.
+            if (problem != null) {
+                lines.add("    " + problem + ", so it never generates");
+                extras.remove(e);
+            }
             s.notes().forEach(n -> lines.add("    " + n));
             String twin = seeds.putIfAbsent(s.seed(), s.name());
             if (twin != null) lines.add("    same seed as " + twin + ": the same ribbons, so " + twin + " hides it");
-        }
+        });
+        // Slaves first: the first vein to claim a block wins it, and a slave's ribbons lie in its master's zone.
+        extras.sort(java.util.Comparator.comparing(e -> e.near == null));
         loaded.errors().forEach(err -> lines.add("  SKIPPED " + err));
         if (extras.size() > MANY_VEINS) {
             LOG.warn("[{}] {} extra veins are on: each one adds about 1-2% to chunk generation time (measured)",
@@ -529,6 +582,29 @@ public final class VeinRules {
             }
         }
         report = List.copyOf(lines);
+    }
+
+    /** Sets the vein's master; returns why it cannot have one, or null. */
+    @Nullable
+    private static String near(Extra e, String target, Map<String, Extra> byName, Set<String> slaves, Vein copper, Vein iron) {
+        Master m;
+        if (target.equals(e.name)) return "near itself";
+        if (target.equals("copper") || target.equals("iron")) {
+            boolean cu = target.equals("copper");
+            m = new Master(target, null, cu ? copper : iron, cu ? 1 : -1);
+            if (!m.vanilla().enabled()) return "near " + target + ", which is off";
+        } else {
+            Extra f = byName.get(target);
+            if (f == null) return "near " + target + ": no vein of that name is on";
+            // One level: a chain is a puzzle to read, and a loop would have no answer.
+            if (slaves.contains(target)) return "near " + target + ", which is itself near another vein (one level only)";
+            m = new Master(target, f, null, 0);
+        }
+        if (m.maxY() < e.minY || m.minY() > e.maxY) {
+            return "near " + target + ": no height in common (" + target + " is Y " + m.minY() + ".." + m.maxY() + ")";
+        }
+        e.near = m;
+        return null;
     }
 
     private static String range(Extra e) {

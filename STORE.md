@@ -153,6 +153,7 @@ Shorter recipes, every option in detail and how precise the numbers are:
 - **Other dimensions?** Vanilla's copper and iron veins are Overworld only; new veins go in any
   dimension you list, the Nether, the End and modded ones included.
 - **Other shapes than ribbons?** `shape = "column"`, `"layer"` or `"mass"` in a vein file.
+- **A vein only where another one is?** `near = "coal"` in a vein file: anthracite only in the coal zones.
 - **Only in some biomes?** `biomes` and `except_biomes`, by id or tag, for every vein, copper and iron
   included.
 - **Dynamic Ore Veins?** It replaces the same generator: use one or the other.
