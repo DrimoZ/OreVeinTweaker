@@ -114,15 +114,15 @@ More, from one line to a whole modpack: **[Recipes](https://github.com/DrimoZ/Or
 
 ## Release checklist: 1.5.0
 
-1.4.0 was never released (no tag, no GitHub release, its checklist never ticked): 1.5.0 carries its
-changes too, so each file gets both the `## 1.5.0` and the `## 1.4.0` sections of `CHANGELOG.md`.
+1.4.0 went to CurseForge only (2026-12-16): no Modrinth version, no GitHub release. So the 1.5.0 files
+carry the `## 1.5.0` section on CurseForge, and both `## 1.5.0` and `## 1.4.0` on Modrinth and GitHub.
 
 - [x] Version `1.5.0` in `gradle.properties` on the three branches, `## 1.5.0` heading in `CHANGELOG.md`.
-- [ ] Three jars from `gradlew build`, on CurseForge, Modrinth and the GitHub release `v1.5.0`.
-- [ ] The description above pasted again on CurseForge and Modrinth (size and number line, `frequency`
-      in the FAQ).
-- [ ] The wiki pushed at the same time, so it describes the published version. Its pages mark what is
-      new with **(1.4.0)** and **(1.5.0)**.
+- [x] Three jars from `gradlew build`, uploaded 2026-12-21 to CurseForge (under review, published
+      automatically once approved), Modrinth (`1.5.0+<minecraft>`) and the GitHub release `v1.5.0`.
+- [x] The description above pasted again on CurseForge and Modrinth (the Modrinth save went through
+      while the project is still under review; it now carries the census line too).
+- [x] The wiki pushed at the same time. Its pages mark what is new with **(1.4.0)** and **(1.5.0)**.
 - [ ] Environment unchanged: **Server** required, **client optional** - the client only adds the two
       strip keys.
 
