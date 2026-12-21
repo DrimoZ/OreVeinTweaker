@@ -136,14 +136,14 @@ final class VeinFiles {
     }
 
     private static Spec parse(String name, Config c) {
-        Object enabled = c.get("enabled");
+        Object enabled = get(c, "enabled");
         if (enabled != null && !(enabled instanceof Boolean)) throw new IllegalArgumentException("enabled must be true or false");
         int minY = integer(c, "min_y"), maxY = integer(c, "max_y");
         if (maxY < minY) throw new IllegalArgumentException("max_y is below min_y");
-        Object seed = c.get("seed");
-        if (seed != null && (!(seed instanceof String s) || s.isBlank())) throw new IllegalArgumentException("seed must be a text, like \"zinc\"");
-        Object near = c.get("near");
-        if (near != null && (!(near instanceof String s) || s.isBlank())) {
+        Object seed = get(c, "seed");
+        if (seed != null && !(seed instanceof String)) throw new IllegalArgumentException("seed must be a text, like \"zinc\"");
+        Object near = get(c, "near");
+        if (near != null && !(near instanceof String)) {
             throw new IllegalArgumentException("near must be the name of another vein file, or \"copper\" or \"iron\"");
         }
         // Without this, a misspelt option was silently ignored and the vein generated without it.
@@ -159,8 +159,18 @@ final class VeinFiles {
                 near == null ? null : ((String) near).trim().replaceFirst("\\.toml$", ""), notes);
     }
 
+    /**
+     * An option's value, null when absent - or written empty: `near = ""` or `biomes = []` once dropped the
+     * whole vein with an error, when the player only meant "none".
+     */
+    private static Object get(Config c, String key) {
+        Object v = c.get(key);
+        if (v instanceof String s && s.isBlank() || v instanceof List<?> l && l.isEmpty()) return null;
+        return v;
+    }
+
     private static VeinRules.Shape shape(Config c) {
-        Object v = c.get("shape");
+        Object v = get(c, "shape");
         if (v == null) return VeinRules.Shape.RIBBON;
         for (VeinRules.Shape s : VeinRules.Shape.values()) {
             if (s.name().equalsIgnoreCase(String.valueOf(v).trim())) return s;
@@ -173,7 +183,7 @@ final class VeinFiles {
      * this world lacks are only known once it is loaded: VeinRules.checkWorld reports them.
      */
     private static List<String> ids(Config c, String key) {
-        Object v = c.get(key);
+        Object v = get(c, key);
         if (v == null) return null;
         boolean dims = key.equals("dimensions");
         List<?> raw = v instanceof List<?> l ? l : List.of(v);
@@ -188,12 +198,11 @@ final class VeinFiles {
             String tag = s.startsWith("#") ? "#" : "";
             out.add(s.equals("*") ? s : tag + ResourceLocation.tryParse(s.substring(tag.length())));
         }
-        if (out.isEmpty()) throw new IllegalArgumentException(key + " is empty: leave it out, or list at least one");
         return out;
     }
 
     private static double num(Config c, String key, double def, double min, double max) {
-        Object v = c.get(key);
+        Object v = get(c, key);
         if (v == null) return def;
         if (!(v instanceof Number n)) throw new IllegalArgumentException(key + " must be a number");
         if (n.doubleValue() < min || n.doubleValue() > max) {
@@ -203,7 +212,7 @@ final class VeinFiles {
     }
 
     private static int integer(Config c, String key) {
-        Object v = c.get(key);
+        Object v = get(c, key);
         if (!(v instanceof Number n)) throw new IllegalArgumentException(key + " is required (a whole number)");
         if (n.intValue() < -2032 || n.intValue() > 2031) throw new IllegalArgumentException(key + " must be between -2032 and 2031");
         return n.intValue();
@@ -211,7 +220,7 @@ final class VeinFiles {
 
     /** A string, or a list of strings, written as one palette; null when optional and absent. */
     private static String palette(Config c, String key, boolean required) {
-        Object v = c.get(key);
+        Object v = get(c, key);
         if (v == null) {
             if (required) throw new IllegalArgumentException(key + " is required");
             return null;
