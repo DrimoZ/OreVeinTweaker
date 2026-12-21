@@ -26,12 +26,12 @@ final class VeinFiles {
      * @param near         null when absent; a vein's name, "copper" or "iron"
      * @param notes        warnings for the reload report
      */
-    record Spec(String name, String seed, boolean enabled, double size, double oreAmount, double rawAmount,
+    record Spec(String name, String seed, boolean enabled, double size, double frequency, double oreAmount, double rawAmount,
                 String ore, String oreDeepslate, String raw, String filler, int minY, int maxY, VeinRules.Shape shape,
                 List<String> dimensions, List<String> biomes, List<String> exceptBiomes, String near, List<String> notes) {}
 
     // A key outside this list is reported, not fatal: an old file with a stray key keeps generating.
-    private static final List<String> KEYS = List.of("enabled", "seed", "size", "ore_amount", "raw_block_amount",
+    private static final List<String> KEYS = List.of("enabled", "seed", "size", "frequency", "ore_amount", "raw_block_amount",
             "ore", "ore_deepslate", "raw_block", "filler", "min_y", "max_y", "shape", "dimensions", "biomes", "except_biomes", "near");
 
     record Result(List<Spec> specs, List<String> errors) {}
@@ -46,8 +46,12 @@ final class VeinFiles {
             # false = this vein is ignored.
             enabled = true
 
-            # Vein volume, 1.0 = as much as vanilla copper. Up to 4.5.
+            # The size of each vein: 1.0 = vanilla copper's veins, 2 = each vein twice the blocks.
             size = 1.0
+            # How many veins: 1.0 = as many as vanilla copper, 10 = ten times as many, 0.1 = one in ten.
+            # The blocks are frequency x size times vanilla copper's, at most 4.5 (nearly all the underground
+            # is vein by then): many veins have to be small ones. /oreveintweaker reload gives the count.
+            frequency = 1.0
             # 1.0 = vanilla (about 1 ore for 4 filler blocks). 0 = filler only, 5 = only ore.
             ore_amount = 1.0
             # 1.0 = vanilla (about 2 raw blocks per 100 ore). 0 = none, up to 50 (nearly all raw).
@@ -146,13 +150,19 @@ final class VeinFiles {
         if (near != null && !(near instanceof String)) {
             throw new IllegalArgumentException("near must be the name of another vein file, or \"copper\" or \"iron\"");
         }
+        double size = num(c, "size", 1, 0, VeinConfig.MAX_SIZE), frequency = num(c, "frequency", 1, 0.1, 100);
+        // The volume is their product: past it, the zones cover the whole band and only grow into one another.
+        if (size * frequency > VeinConfig.MAX_SIZE) {
+            throw new IllegalArgumentException("frequency x size must be at most " + VeinConfig.MAX_SIZE
+                    + ": with many veins, make each one smaller");
+        }
         // Without this, a misspelt option was silently ignored and the vein generated without it.
         List<String> notes = new ArrayList<>();
         for (String key : c.valueMap().keySet()) {
             if (!KEYS.contains(key)) notes.add("unknown option '" + key + "', ignored (see _example.toml)");
         }
         return new Spec(name, seed == null ? name : ((String) seed).trim(), enabled == null || (Boolean) enabled,
-                num(c, "size", 1, 0, VeinConfig.MAX_SIZE), num(c, "ore_amount", 1, 0, VeinConfig.MAX_ORE_AMOUNT),
+                size, frequency, num(c, "ore_amount", 1, 0, VeinConfig.MAX_ORE_AMOUNT),
                 num(c, "raw_block_amount", 1, 0, VeinConfig.MAX_RAW_AMOUNT),
                 palette(c, "ore", true), palette(c, "ore_deepslate", false), palette(c, "raw_block", false),
                 palette(c, "filler", true), minY, maxY, shape(c), ids(c, "dimensions"), ids(c, "biomes"), ids(c, "except_biomes"),

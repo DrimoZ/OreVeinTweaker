@@ -201,13 +201,15 @@ public final class VeinRules {
         final Vein vein;
         final int minY, maxY;
         final Shape shape;
+        /** The toggle's scale, 1 at frequency 1: above, more and smaller zones (see scaleFor). */
+        final double zoneScale;
         /** The vein this one only generates near; set by rebuild before the snapshot is published. */
         @Nullable Master near;
         private volatile Seeded seeded;
 
         private record Seeded(PositionalRandomFactory base, PositionalRandomFactory forked) {}
 
-        Extra(String name, String key, int slot, Vein vein, int minY, int maxY, Shape shape) {
+        Extra(String name, String key, int slot, Vein vein, int minY, int maxY, Shape shape, double zoneScale) {
             this.name = name;
             this.key = key;
             this.slot = slot;
@@ -215,6 +217,12 @@ public final class VeinRules {
             this.minY = minY;
             this.maxY = maxY;
             this.shape = shape;
+            this.zoneScale = zoneScale;
+        }
+
+        /** The toggle at a noise position: only the zones scale, the ribbons inside keep theirs. */
+        double toggle(VeinNoises n, double ax, double ay, double az) {
+            return n.toggle(ax * zoneScale, ay * zoneScale, az * zoneScale);
         }
 
         // Where the noises are read. The slot's offset is added after the stretch, so shapes never bring
@@ -256,7 +264,7 @@ public final class VeinRules {
         boolean zone(VeinNoises n, @Nullable ChunkAccess chunk, int x, int y, int z) {
             if (y < minY() || y > maxY()) return false;
             // Vanilla's copper and iron read the toggle unshifted; VeinNoises equals the router's there.
-            double t = file != null ? n.toggle(file.nx(x), file.ny(y), file.nz(z)) : sign * n.toggle(x, y, z);
+            double t = file != null ? file.toggle(n, file.nx(x), file.ny(y), file.nz(z)) : sign * n.toggle(x, y, z);
             if (t <= 0 || t + vein().shift() + edge(y, minY(), maxY()) < 0.4) return false;
             Bounds w = vein().where();
             return !w.biomeLimited() || chunk != null && w.biomeAllows(chunk, x, y, z);
@@ -312,6 +320,50 @@ public final class VeinRules {
             }
         }
         return VANILLA_THRESHOLD - THRESHOLD[THRESHOLD.length - 1];
+    }
+
+    // Separate vein zones per 10 x 10 chunks in a 110-block band (copper's half of the toggle), by the scale
+    // the toggle is read at (rows, x0.25 to x8) and its threshold (columns, 0 to 0.9). DevTools.countZones,
+    // 4 areas, 23 to 271 zones a cell from 0.2 to 0.8 (about +-10%), as few as 8 outside: below 0.2 the zones merge
+    // into one network. Scaling the toggle moves no value of it, so the volume stays frequency x size, but
+    // it does not multiply the count by k^3: the band cuts the big zones.
+    private static final double[][] ZONES = {
+            {0.0031, 0.0077, 0.0122, 0.0154, 0.0154, 0.0136, 0.0093, 0.0057, 0.0027, 0.0009},
+            {0.0080, 0.0248, 0.0454, 0.0614, 0.0656, 0.0591, 0.0446, 0.0267, 0.0141, 0.0057},
+            {0.0244, 0.0702, 0.1617, 0.2823, 0.3311, 0.2884, 0.2472, 0.1556, 0.0778, 0.0290},
+            {0.1343, 0.2319, 0.4822, 1.0986, 1.6052, 1.6541, 1.4771, 1.0132, 0.5554, 0.2136},
+            {0.7813, 2.0508, 3.6133, 7.6172, 11.6211, 12.5000, 11.2305, 6.7383, 3.1250, 1.7578},
+            {18.7500, 29.6875, 37.5000, 81.2500, 110.9375, 117.1875, 98.4375, 65.6250, 35.9375, 23.4375}};
+
+    /**
+     * Vein zones per 10 x 10 chunks in a 110-block band, at a threshold and a toggle scale: the table,
+     * interpolated on log counts. Thresholds above 0.9 (the smallest masses) take the last column.
+     * ponytail: measured on ribbons only; column, layer and mass stretch the zones.
+     */
+    static double zones(double threshold, double scale) {
+        double i = Mth.clamp(Math.log(scale) / Math.log(2) + 2, 0, 5), j = Mth.clamp(threshold / 0.1, 0, 9);
+        int i0 = Math.min((int) i, 4), j0 = Math.min((int) j, 8);
+        double fi = i - i0, fj = j - j0;
+        double a = Math.log(ZONES[i0][j0]) * (1 - fj) + Math.log(ZONES[i0][j0 + 1]) * fj;
+        double b = Math.log(ZONES[i0 + 1][j0]) * (1 - fj) + Math.log(ZONES[i0 + 1][j0 + 1]) * fj;
+        return Math.exp(a * (1 - fi) + b * fi);
+    }
+
+    /**
+     * The toggle scale for `frequency`: the volume becomes frequency x size (the threshold), and the scale
+     * brings the zone count to frequency times what it is at frequency 1, so each vein keeps the size it had.
+     * Exactly 1 at frequency 1: existing veins never move.
+     */
+    static double scaleFor(Shape shape, double size, double frequency) {
+        if (frequency == 1 || size <= 0) return 1;
+        double target = frequency * zones(VANILLA_THRESHOLD - shape.shift(size), 1);
+        double threshold = VANILLA_THRESHOLD - shape.shift(size * frequency);
+        double lo = -2, hi = 3; // log2 of the scale, the table's rows: the count grows with it in every column
+        for (int it = 0; it < 40; it++) {
+            double mid = (lo + hi) / 2;
+            if (zones(threshold, Math.pow(2, mid)) < target) lo = mid; else hi = mid;
+        }
+        return Math.pow(2, (lo + hi) / 2);
     }
 
     /** @return the block to place, or null to leave the base stone/deepslate. */
@@ -400,7 +452,7 @@ public final class VeinRules {
         for (Extra e : extras) {
             if (y < e.minY || y > e.maxY) continue;
             double ax = e.nx(x), ay = e.ny(y), az = e.nz(z);
-            double t = n.toggle(ax, ay, az);
+            double t = e.toggle(n, ax, ay, az);
             if (t <= 0) continue;
             t += e.vein.shift();
             if (t + edge(y, e.minY, e.maxY) < 0.4) continue;
@@ -436,7 +488,7 @@ public final class VeinRules {
     /** Dev check: whether enabled extra vein {@code i} passes its size threshold at a Y -60..50 sample. */
     static boolean extraToggleHit(int i, VeinNoises n, int x, int sampleY, int z) {
         Extra e = rules.extras().get(i);
-        double t = n.toggle(e.nx(x), sampleY * e.shape.sy, e.nz(z));
+        double t = e.toggle(n, e.nx(x), sampleY * e.shape.sy, e.nz(z));
         return t > 0 && t + e.vein.shift() >= 0.4;
     }
 
@@ -490,6 +542,10 @@ public final class VeinRules {
         return applyExtra(new DensityFunction.SinglePointContext(x, y, z), null, List.of(rules.extras().get(i)), n, base) != null;
     }
 
+    static double extraScale(int i) {
+        return rules.extras().get(i).zoneScale;
+    }
+
     static int[] extraHeights(int i) {
         Extra e = rules.extras().get(i);
         return new int[]{e.minY, e.maxY};
@@ -531,7 +587,7 @@ public final class VeinRules {
             if (!cfg.vein().enabled().get()) continue;
             String name = "extra_" + (i + 1);
             Extra e = new Extra(name, name, i, vein(cfg.vein(), Blocks.STONE, Blocks.STONE, Blocks.STONE),
-                    cfg.minY().get(), cfg.maxY().get(), Shape.RIBBON);
+                    cfg.minY().get(), cfg.maxY().get(), Shape.RIBBON, 1);
             extras.add(e);
             // The slots stay for old configs; new options only go to vein files, so say where to move.
             describe(lines, name, e.vein, cfg.vein().size().get(), range(e)
@@ -546,11 +602,11 @@ public final class VeinRules {
             if (!s.enabled()) continue;
             Palette ore = Palette.parse(s.ore(), Blocks.STONE);
             Extra e = new Extra(s.name(), "vein:" + s.seed(), VeinConfig.EXTRA.length + Math.floorMod(s.seed().hashCode(), 50_000),
-                    new Vein(true, s.shape().shift(s.size()), s.oreAmount(), s.rawAmount(), ore,
+                    new Vein(true, s.shape().shift(s.size() * s.frequency()), s.oreAmount(), s.rawAmount(), ore,
                             s.oreDeepslate() == null ? null : Palette.parse(s.oreDeepslate(), Blocks.STONE),
                             s.raw() == null ? ore : Palette.parse(s.raw(), Blocks.STONE),
                             Palette.parse(s.filler(), Blocks.STONE), Bounds.of(s.dimensions(), s.biomes(), s.exceptBiomes())),
-                    s.minY(), s.maxY(), s.shape());
+                    s.minY(), s.maxY(), s.shape(), scaleFor(s.shape(), s.size(), s.frequency()));
             extras.add(e);
             files.put(s, e);
         }
@@ -561,7 +617,12 @@ public final class VeinRules {
         files.keySet().forEach(s -> { if (s.near() != null) slaves.add(s.name()); });
         files.forEach((s, e) -> {
             String problem = s.near() == null ? null : near(e, s.near(), byName, slaves, copper, iron);
+            // A count, which pack makers asked for to balance veins against each other: the band's height scales it
+            // (ponytail: linear, rough for bands far from the 110 blocks it was measured on).
+            double perTen = zones(VANILLA_THRESHOLD - e.vein.shift(), e.zoneScale) * (e.maxY - e.minY + 1) / 110.0;
             describe(lines, s.name(), e.vein, s.size(), range(e)
+                    + (s.frequency() == 1 ? "" : ", frequency " + num(s.frequency()))
+                    + String.format(java.util.Locale.ROOT, ", about %.2g veins per 10x10 chunks", perTen)
                     + (s.shape() == Shape.RIBBON ? "" : ", " + s.shape().name().toLowerCase(java.util.Locale.ROOT))
                     + (s.near() == null ? "" : ", near " + s.near())
                     + (s.seed().equals(s.name()) ? "" : ", seed " + s.seed()));
