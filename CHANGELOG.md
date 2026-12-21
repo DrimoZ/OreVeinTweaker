@@ -1,7 +1,11 @@
 # Changelog
 
-## 1.4.1
+## 1.5.0
 
+- **`frequency`, in vein files: how many veins, apart from how big.** `size` is now the size of each
+  vein, `frequency` how many there are (0.1 to 100); the blocks are `frequency` x `size` times vanilla
+  copper's, still at most 4.5. Left out, a vein is unchanged. The reload report gives each vein's count
+  in veins per 10 x 10 chunks, to balance them against each other.
 - **An empty option in a vein file no longer drops the vein**: `near = ""`, `biomes = []`, `seed = ""` and
   the like now mean the option is left out, instead of an error that skipped the whole file.
 

@@ -155,6 +155,10 @@ public final class DevTools {
                         OreVeinTweaker.MOD_ID, extras.get(e), hits / (double) n, n));
             }
         }
+        if (System.getenv("OVT_FREQTEST") != null) {
+            countZones(noises);
+            event.getServer().halt(false); // a measurement run: Gradle does not pass "stop" through
+        }
         // OVT_SHAPEPNG=<folder>: a side view of each vein, drawn by the real algorithm, for the wiki's Shapes
         // page. In game, a stripped area big enough to show a shape broke the client's rendering.
         String png = System.getenv("OVT_SHAPEPNG");
@@ -209,6 +213,77 @@ public final class DevTools {
                     above[k] / (double) samples));
         }
         LogUtils.getLogger().info(table.toString());
+    }
+
+    /**
+     * How many separate vein zones (toggle >= a, copper's half) a 110-block band holds per 10 x 10 chunks,
+     * with the toggle read at k times the position: the table `frequency` is made of (VeinRules.ZONES). Then
+     * the same count for each vein file, by its own test: the check of the reload's "veins per 10x10 chunks".
+     * Counted on a 4-step grid by flood fill; zones cut by the box sides count as whole ones.
+     */
+    private static void countZones(VeinRules.VeinNoises noises) {
+        StringBuilder out = new StringBuilder("[" + OreVeinTweaker.MOD_ID + "] vein zones per 10x10 chunks, 110-block band:");
+        int step = 4, boxes = 4;
+        for (double k : new double[]{0.25, 0.5, 1, 2, 4, 8}) {
+            int nh = (int) (Math.min(2048, 4096 / k) / step), ny = (int) Math.ceil(110 * k / step);
+            int[] zonesAt = new int[10];
+            float[] v = new float[nh * nh * ny];
+            boolean[] in = new boolean[v.length];
+            for (int b = 0; b < boxes; b++) {
+                int off = 50_000 * (b + 1);
+                for (int x = 0; x < nh; x++) for (int z = 0; z < nh; z++) for (int y = 0; y < ny; y++) {
+                    v[(x * nh + z) * ny + y] = (float) noises.toggle(off + x * step, y * step, off + z * step);
+                }
+                for (int a = 0; a < zonesAt.length; a++) {
+                    float thr = a * 0.1f;
+                    for (int s = 0; s < v.length; s++) in[s] = v[s] >= thr;
+                    zonesAt[a] += components(in, nh, ny);
+                }
+            }
+            double worldArea = boxes * Math.pow(nh * step / k, 2);
+            out.append(String.format(java.util.Locale.ROOT, "%n  k=%.2f:", k));
+            for (int i = 0; i < zonesAt.length; i++) {
+                out.append(String.format(java.util.Locale.ROOT, " %.1f:%.4f(%d)", i * 0.1, zonesAt[i] * 25600 / worldArea, zonesAt[i]));
+            }
+        }
+        var extras = VeinRules.extraNames();
+        for (int e = 0; e < extras.size(); e++) {
+            int[] h = VeinRules.extraHeights(e);
+            // A grid as fine as the vein's zones: they are 1/scale as big, and a coarse grid split or lost them.
+            int st = Math.max(1, (int) Math.round(step / VeinRules.extraScale(e))), nh = 512, ny = (h[1] - h[0]) / st + 1, zones = 0;
+            boolean[] in = new boolean[nh * nh * ny];
+            for (int b = 0; b < boxes; b++) {
+                int off = 50_000 * (b + 1);
+                for (int x = 0; x < nh; x++) for (int z = 0; z < nh; z++) for (int y = 0; y < ny; y++) {
+                    in[(x * nh + z) * ny + y] = VeinRules.extraToggleHit(e, noises, off + x * st, -60 + y * st, off + z * st);
+                }
+                zones += components(in, nh, ny);
+            }
+            out.append(String.format(java.util.Locale.ROOT, "%n  %s: %.3g measured (%d zones)", extras.get(e),
+                    zones * 25600 / (boxes * Math.pow(nh * st, 2)), zones));
+        }
+        LogUtils.getLogger().info(out.toString());
+    }
+
+    /** Separate groups of true cells, 6 neighbours, in an x-z-y grid (y fastest). */
+    private static int components(boolean[] in, int nh, int ny) {
+        boolean[] seen = new boolean[in.length];
+        int[] queue = new int[in.length];
+        int zones = 0;
+        for (int s = 0; s < in.length; s++) {
+            if (seen[s] || !in[s]) continue;
+            zones++;
+            int head = 0, tail = 0;
+            queue[tail++] = s;
+            seen[s] = true;
+            while (head < tail) {
+                int c = queue[head++], y = c % ny, z = c / ny % nh, x = c / ny / nh;
+                int[] next = {y > 0 ? c - 1 : -1, y < ny - 1 ? c + 1 : -1, z > 0 ? c - ny : -1,
+                        z < nh - 1 ? c + ny : -1, x > 0 ? c - ny * nh : -1, x < nh - 1 ? c + ny * nh : -1};
+                for (int m : next) if (m >= 0 && !seen[m] && in[m]) { seen[m] = true; queue[tail++] = m; }
+            }
+        }
+        return zones;
     }
 
     /**
