@@ -35,7 +35,7 @@ tuff, studded with raw ore blocks. **Ore Vein Tweaker** lets you decide what the
 ![What it does](https://raw.githubusercontent.com/DrimoZ/OreVeinTweaker/main/docs/store-art/header_features.png)
 
 - 🚫 **Turn them off** - iron, copper, or both
-- 📏 **Resize them** - bigger and more common, or smaller and rarer
+- 📏 **Size and number** - bigger or smaller veins, and more or fewer of them, set apart
 - 💎 **Richer or poorer** - more ore and raw blocks, or fewer
 - 🧱 **Rebuild them** from any block of any mod - zinc veins for Create, gold veins...
 - ✨ **Add new veins** - as many as you want, one small file each, at the heights you choose
@@ -89,6 +89,7 @@ More, from one line to a whole modpack: **[Recipes](https://github.com/DrimoZ/Or
 - **Normal iron and copper ore?** Untouched - only the large veins.
 - **Other dimensions?** Vanilla's copper and iron veins are Overworld only; new veins go in any
   dimension you list, the Nether, the End and modded ones included.
+- **More veins, not bigger ones?** `frequency = 3` in a vein file: three times as many, each the same size.
 - **Other shapes than ribbons?** `shape = "column"`, `"layer"` or `"mass"` in a vein file.
 - **A vein only where another one is?** `near = "coal"` in a vein file: anthracite only in the coal zones.
 - **Only in some biomes?** `biomes` and `except_biomes`, by id or tag, for every vein, copper and iron
@@ -111,15 +112,18 @@ More, from one line to a whole modpack: **[Recipes](https://github.com/DrimoZ/Or
 <!-- End of the pasted description. -->
 
 
-## Release checklist: 1.4.0
+## Release checklist: 1.5.0
 
-- [ ] Version `1.4.0` in `gradle.properties` on the three branches, `## 1.4.0` heading in `CHANGELOG.md`.
-- [ ] Three jars from `gradlew build`, each with the `## 1.4.0` section of `CHANGELOG.md`, on CurseForge,
-      Modrinth and the GitHub release `v1.4.0`.
-- [ ] The description above pasted again on CurseForge and Modrinth (new feature lines, links to the wiki).
+1.4.0 was never released (no tag, no GitHub release, its checklist never ticked): 1.5.0 carries its
+changes too, so each file gets both the `## 1.5.0` and the `## 1.4.0` sections of `CHANGELOG.md`.
+
+- [x] Version `1.5.0` in `gradle.properties` on the three branches, `## 1.5.0` heading in `CHANGELOG.md`.
+- [ ] Three jars from `gradlew build`, on CurseForge, Modrinth and the GitHub release `v1.5.0`.
+- [ ] The description above pasted again on CurseForge and Modrinth (size and number line, `frequency`
+      in the FAQ).
 - [ ] The wiki pushed at the same time, so it describes the published version. Its pages mark what is
-      new with **(1.4.0)**.
-- [ ] Environment unchanged: **Server** required, **client optional** - the client now only adds the two
+      new with **(1.4.0)** and **(1.5.0)**.
+- [ ] Environment unchanged: **Server** required, **client optional** - the client only adds the two
       strip keys.
 
 ## Release checklist: 1.3.0
