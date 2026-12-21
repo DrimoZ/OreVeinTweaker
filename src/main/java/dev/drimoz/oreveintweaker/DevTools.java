@@ -156,7 +156,7 @@ public final class DevTools {
             }
         }
         if (System.getenv("OVT_FREQTEST") != null) {
-            countZones(noises);
+            countZones(noises, state.oreRandom());
             event.getServer().halt(false); // a measurement run: Gradle does not pass "stop" through
         }
         // OVT_SHAPEPNG=<folder>: a side view of each vein, drawn by the real algorithm, for the wiki's Shapes
@@ -221,7 +221,7 @@ public final class DevTools {
      * the same count for each vein file, by its own test: the check of the reload's "veins per 10x10 chunks".
      * Counted on a 4-step grid by flood fill; zones cut by the box sides count as whole ones.
      */
-    private static void countZones(VeinRules.VeinNoises noises) {
+    private static void countZones(VeinRules.VeinNoises noises, net.minecraft.world.level.levelgen.PositionalRandomFactory base) {
         StringBuilder out = new StringBuilder("[" + OreVeinTweaker.MOD_ID + "] vein zones per 10x10 chunks, 110-block band:");
         int step = 4, boxes = 4;
         for (double k : new double[]{0.25, 0.5, 1, 2, 4, 8}) {
@@ -259,8 +259,20 @@ public final class DevTools {
                 }
                 zones += components(in, nh, ny);
             }
-            out.append(String.format(java.util.Locale.ROOT, "%n  %s: %.3g measured (%d zones)", extras.get(e),
-                    zones * 25600 / (boxes * Math.pow(nh * st, 2)), zones));
+            // The blocks, by the real algorithm at random points of the heights: against the report's ore per chunk.
+            RandomSource random = RandomSource.create(7);
+            long placed = 0, ore = 0;
+            int n = 2_000_000;
+            for (int i = 0; i < n; i++) {
+                BlockState b = VeinRules.extraPlaced(e, noises, base, random.nextInt(40_000) - 20_000,
+                        h[0] + random.nextInt(h[1] - h[0] + 1), random.nextInt(40_000) - 20_000);
+                if (b == null) continue;
+                placed++;
+                if (!VeinRules.extraFiller(e, b)) ore++;
+            }
+            double perChunk = 256.0 * (h[1] - h[0] + 1) / n;
+            out.append(String.format(java.util.Locale.ROOT, "%n  %s: %.3g veins per 10x10 chunks measured (%d zones), %.3g ore per chunk, %.3g blocks",
+                    extras.get(e), zones * 25600 / (boxes * Math.pow(nh * st, 2)), zones, ore * perChunk, placed * perChunk));
         }
         LogUtils.getLogger().info(out.toString());
     }
