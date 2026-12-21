@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.1
+
+- **An empty option in a vein file no longer drops the vein**: `near = ""`, `biomes = []`, `seed = ""` and
+  the like now mean the option is left out, instead of an error that skipped the whole file.
+
 ## 1.4.0
 
 - **The guide moved to the [GitHub wiki](https://github.com/DrimoZ/OreVeinTweaker/wiki)**: every option,
