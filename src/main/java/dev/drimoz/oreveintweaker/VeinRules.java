@@ -338,7 +338,8 @@ public final class VeinRules {
     /**
      * Vein zones per 10 x 10 chunks in a 110-block band, at a threshold and a toggle scale: the table,
      * interpolated on log counts. Thresholds above 0.9 (the smallest masses) take the last column.
-     * ponytail: measured on ribbons only; column, layer and mass stretch the zones.
+     * ponytail: measured on ribbons; the report scales it by sx^2 for column and layer. Against counted zones:
+     * column -18%, mass -20%, layer -40% (only 40 zones: big ones, cut by the test area). Per-shape rows if it matters.
      */
     static double zones(double threshold, double scale) {
         double i = Mth.clamp(Math.log(scale) / Math.log(2) + 2, 0, 5), j = Mth.clamp(threshold / 0.1, 0, 9);
@@ -364,6 +365,39 @@ public final class VeinRules {
             if (zones(threshold, Math.pow(2, mid)) < target) lo = mid; else hi = mid;
         }
         return Math.pow(2, (lo + hi) / 2);
+    }
+
+    /** The share of the vein heights |toggle| >= threshold covers: the inverse of shiftFor, on log shares. */
+    static double shareAt(double threshold) {
+        int last = THRESHOLD.length - 1;
+        if (threshold <= THRESHOLD[0]) return SHARE[0];
+        int k = 1;
+        while (k < last && threshold > THRESHOLD[k]) k++;
+        // Past the table (the smallest masses), its last step's slope carries on.
+        double f = (threshold - THRESHOLD[k - 1]) / (THRESHOLD[k] - THRESHOLD[k - 1]);
+        return Math.exp(Math.log(SHARE[k - 1]) * (1 - f) + Math.log(SHARE[k]) * f);
+    }
+
+    /**
+     * Vein blocks (ore, raw and filler) a 16 x 16 column of the vein's heights gets, as placed by the noise
+     * stage: caves, lakes and the surface rule take theirs afterwards. Copper's half of the zone, thinned
+     * near the ends like the algorithm does, times the share the ribbons fill (all of it for a mass).
+     */
+    static double blocksPerChunk(Extra e) {
+        double sum = 0;
+        for (int y = e.minY; y <= e.maxY; y++) sum += shareAt(VANILLA_THRESHOLD - e.vein.shift() - edge(y, e.minY, e.maxY)) / 2;
+        return 256 * sum * (e.shape.fill ? 1 : MASS_FILL);
+    }
+
+    /** Ore and raw blocks among vein blocks: vanilla's measured 1 for 4 filler (0.2), which ore_amount scales. */
+    static double oreShare(Vein v) {
+        return Math.min(1, ORE_PER_FILLER / (1 + ORE_PER_FILLER) * v.oreAmount());
+    }
+
+    /** Two significant digits, written plainly: "120", "0.058", never "1.2e+02". */
+    private static String sig(double d) {
+        if (!Double.isFinite(d) || d <= 0) return "0";
+        return new java.math.BigDecimal(d).round(new java.math.MathContext(2)).stripTrailingZeros().toPlainString();
     }
 
     /** @return the block to place, or null to leave the base stone/deepslate. */
@@ -537,9 +571,23 @@ public final class VeinRules {
      */
     static final double MASS_FILL = 0.7 * 0.0372;
 
+    /** A vein zone's height in noise units, fitted on veins of 41 to 110 blocks counted by DevTools (see perTen). */
+    static final double ZONE_HEIGHT = 300;
+
     /** Dev check: whether extra vein {@code i} places a block there, by the real algorithm, biomes aside. */
     static boolean extraPlaces(int i, VeinNoises n, PositionalRandomFactory base, int x, int y, int z) {
-        return applyExtra(new DensityFunction.SinglePointContext(x, y, z), null, List.of(rules.extras().get(i)), n, base) != null;
+        return extraPlaced(i, n, base, x, y, z) != null;
+    }
+
+    /** Dev check: the block extra vein {@code i} places there by the real algorithm, biomes aside, or null. */
+    @Nullable
+    static BlockState extraPlaced(int i, VeinNoises n, PositionalRandomFactory base, int x, int y, int z) {
+        return applyExtra(new DensityFunction.SinglePointContext(x, y, z), null, List.of(rules.extras().get(i)), n, base);
+    }
+
+    /** Dev check: whether a block extra vein {@code i} placed is its filler, to count its ore apart. */
+    static boolean extraFiller(int i, BlockState placed) {
+        return rules.extras().get(i).vein.filler().has(placed);
     }
 
     static double extraScale(int i) {
@@ -617,12 +665,18 @@ public final class VeinRules {
         files.keySet().forEach(s -> { if (s.near() != null) slaves.add(s.name()); });
         files.forEach((s, e) -> {
             String problem = s.near() == null ? null : near(e, s.near(), byName, slaves, copper, iron);
-            // A count, which pack makers asked for to balance veins against each other: the band's height scales it
-            // (ponytail: linear, rough for bands far from the 110 blocks it was measured on).
-            double perTen = zones(VANILLA_THRESHOLD - e.vein.shift(), e.zoneScale) * (e.maxY - e.minY + 1) / 110.0;
+            // A count, which pack makers asked for to balance veins against each other. Column and layer squeeze
+            // or spread the zones sideways by shape.sx: sx^2 as many per area. The band's height: a zone is about
+            // ZONE_HEIGHT tall in noise units, so a band counts the zones it crosses, (height + zone) / (110 + zone)
+            // of the measured band. Linear was half the count in bands of 40 to 50 blocks, which cut zones, not fewer.
+            double h = (e.maxY - e.minY + 1) * e.zoneScale, h0 = 110 * e.zoneScale;
+            double perTen = zones(VANILLA_THRESHOLD - e.vein.shift(), e.zoneScale) * e.shape.sx * e.shape.sx
+                    * (h + ZONE_HEIGHT) / (h0 + ZONE_HEIGHT);
+            double blocks = blocksPerChunk(e);
             describe(lines, s.name(), e.vein, s.size(), range(e)
                     + (s.frequency() == 1 ? "" : ", frequency " + num(s.frequency()))
-                    + String.format(java.util.Locale.ROOT, ", about %.2g veins per 10x10 chunks", perTen)
+                    + ", about " + sig(perTen) + " veins per 10x10 chunks, " + sig(blocks * oreShare(e.vein))
+                    + " ore per chunk, " + sig(blocks * 100 / perTen) + " blocks per vein"
                     + (s.shape() == Shape.RIBBON ? "" : ", " + s.shape().name().toLowerCase(java.util.Locale.ROOT))
                     + (s.near() == null ? "" : ", near " + s.near())
                     + (s.seed().equals(s.name()) ? "" : ", seed " + s.seed()));

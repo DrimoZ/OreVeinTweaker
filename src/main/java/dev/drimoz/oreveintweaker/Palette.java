@@ -41,6 +41,10 @@ public final class Palette {
         return fallback;
     }
 
+    public boolean has(BlockState state) {
+        return java.util.Arrays.asList(states).contains(state);
+    }
+
     public BlockState pick(RandomSource random) {
         if (states.length == 1) return states[0];
         double x = random.nextDouble() * total;
