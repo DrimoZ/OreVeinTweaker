@@ -1,0 +1,90 @@
+# Every option a vein file can hold. Copy this file, remove the leading '_' from the name, and edit
+# the copy: one file = one kind of vein. Only `ore`, `min_y` and `max_y` are required.
+# The options that start with "# " are off: remove it to use one.
+# Run /oreveintweaker reload (or restart) to apply. Only chunks generated afterwards change.
+# Files starting with '_' are ignored, so this one never does anything. It is rewritten at every
+# start, so it always lists the options of the installed version: edits to it are lost.
+
+# Set to false, this vein is ignored.
+enabled = true
+
+# ---- How big, how many ----
+
+# The size of each vein: 1.0 = vanilla copper's veins, 2 = each vein twice the blocks. Up to 100.
+size = 1.0
+# How many veins: 1.0 = as many as vanilla copper, 10 = ten times as many, 0.1 = one in ten.
+# The blocks are frequency x size times vanilla copper's. Past 4.5 the ribbons get fatter to hold
+# them; around 270, all the rock is vein. /oreveintweaker reload gives the counts.
+frequency = 1.0
+# Heights, any range.
+min_y = -60
+max_y = 40
+
+# ---- Blocks ----
+
+# Any block id from any mod. Several blocks make a palette: "block*weight, block*weight", the
+# weight being 1 when left out. "minecraft:copper_ore*3, minecraft:iron_ore" is 3 copper for 1 iron.
+ore = "minecraft:emerald_ore*3, minecraft:diamond_ore"
+# The ore in deepslate, as vanilla does - this list below Y 0, a mix from Y 0 to 8, `ore` above.
+# Left out, `ore` is used at every height.
+# ore_deepslate = "minecraft:deepslate_emerald_ore*3, minecraft:deepslate_diamond_ore"
+# Left out, the raw blocks are made of the `ore` block.
+# raw_block = "minecraft:raw_gold_block"
+# What the ore sits in. Left out, the rock that is there stays: another mod's rocks, too.
+filler = "minecraft:calcite"
+
+# What the vein is made of, in percent of its blocks. The filler is the rest: 75 here.
+# Vanilla's veins are about 20 ore and 0.4 raw.
+ore_percent = 24
+raw_percent = 1
+# Where the ore is: "vanilla" (richer in the middle of the vein), "even" (the same everywhere) or
+# "core" (all the ore in the heart of the ribbons, the filler around it).
+# ore_layout = "core"
+
+# ---- Shape ----
+
+# "ribbon" - vanilla's: thin ribbons winding through a zone
+# "column" - the ribbons stretched upright: pillars, 3x taller and 2x thinner
+# "layer"  - the ribbons stretched flat: wide sheets, 3x wider and 2x flatter
+# "mass"   - no ribbons: solid blobs that fill the zone, fewer and smaller for the same `size`
+# or the name of a file of yours in config/oreveintweaker/shapes/. `size` means the same for all.
+shape = "ribbon"
+# Any value of a shape can be changed for this vein alone: shapes/_example.toml explains them.
+# thickness = 2
+
+# ---- Rock ----
+
+# Uses the ore's own block for the rock it is in, when there is one: with ore = "kubejs:tin_ore",
+# "kubejs:marble_tin_ore" in marble. It is found by the names and tags of the blocks, any mod's;
+# /oreveintweaker reload shows what was found.
+# match_rock = true
+# The ones it did not find, or not the right one: "rock = ore".
+# ore_by_rock = ["minecraft:tuff = minecraft:deepslate_emerald_ore"]
+# Only these rocks hold the vein, by id or #tag, and never those.
+# rocks = ["minecraft:deepslate", "#minecraft:base_stone_overworld"]
+# except_rocks = ["minecraft:andesite"]
+
+# ---- Where ----
+
+# The dimensions the vein generates in, by id, or ["*"] for every one. Left out, the vein goes
+# where vanilla makes its large veins: the Overworld. A dimension needs a normal terrain generator
+# (not superflat or void); in the Nether the vein is in the netherrack, in the End in the end stone.
+# dimensions = ["minecraft:overworld", "minecraft:the_nether"]
+
+# The biomes the vein generates in, by id or #tag (a tag covers every mod's biomes of a kind:
+# "#c:is_desert"). Underground, the biome is the one F3 shows there, often a cave biome
+# (dripstone_caves, lush_caves, deep_dark). Left out, every biome.
+# biomes = ["#minecraft:is_mountain", "minecraft:meadow"]
+# The biomes the vein never generates in, same format. Wins over `biomes`.
+# except_biomes = ["minecraft:deep_dark"]
+
+# The vein only generates inside the zones of another vein - the name of its file (without .toml),
+# or "copper" / "iron" for vanilla's - so the two mix, like anthracite in coal.
+# This vein keeps its own ribbons, shape, blocks and size: `near` only limits where it can be.
+# The other vein must not have a `near` of its own.
+# near = "coal"
+
+# The vein's own ribbons and rolls come from this text (the file name when left out), so renaming
+# the file changes nothing. Change it to try other ribbons; two veins with the same seed lie on
+# top of each other.
+# seed = "example"

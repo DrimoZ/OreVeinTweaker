@@ -5,101 +5,109 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 /**
- * A weighted list of blocks, written as one string: {@code "minecraft:copper_ore*3, create:zinc_ore"}
- * (the weight after '*' is optional, 1 by default). A single block is the same string as before, and
- * draws nothing from the random: configs that do not use palettes generate exactly what they did.
+ * A weighted list of blocks, written {@code "minecraft:copper_ore*3, create:zinc_ore"}. The weight is 1 when left
+ * out. A single block draws nothing from the random.
  */
 public final class Palette {
+    private record Entry(ResourceLocation id, double weight) {}
+
     private final BlockState[] states;
-    private final double[] cumulative; // running weight total, last = total
-    private final double total;
+    /** The sum of the weights up to each state. */
+    private final double[] cumulativeWeights;
     private final List<String> unknown;
+    @Nullable
     private final String fallback;
 
-    private Palette(List<BlockState> states, List<Double> weights, List<String> unknown, String fallback) {
+    private Palette(List<BlockState> states, List<Double> weights, List<String> unknown, @Nullable String fallback) {
+        this.states = states.toArray(BlockState[]::new);
+        this.cumulativeWeights = new double[weights.size()];
+        double sum = 0;
+        for (int i = 0; i < cumulativeWeights.length; i++) {
+            sum += weights.get(i);
+            cumulativeWeights[i] = sum;
+        }
         this.unknown = List.copyOf(unknown);
         this.fallback = fallback;
-        this.states = states.toArray(new BlockState[0]);
-        this.cumulative = new double[weights.size()];
-        double sum = 0;
-        for (int i = 0; i < cumulative.length; i++) cumulative[i] = sum += weights.get(i);
-        this.total = sum;
     }
 
-    /** The entries that named no block of this game (a typo, a mod not installed), for /oreveintweaker reload. */
-    public List<String> unknown() {
-        return unknown;
+    /** Leaves out the blocks this game does not have. When none is left, {@code fallback} is the whole palette. */
+    static Palette parse(String text, Block fallback) {
+        List<BlockState> states = new ArrayList<>();
+        List<Double> weights = new ArrayList<>();
+        List<String> unknown = new ArrayList<>();
+        for (String part : text.split(",")) {
+            Entry entry = parseEntry(part.trim());
+            Optional<Block> block = entry == null ? Optional.empty() : BuiltInRegistries.BLOCK.getOptional(entry.id());
+            if (block.isPresent()) {
+                states.add(block.get().defaultBlockState());
+                weights.add(entry.weight());
+            } else {
+                unknown.add(entry == null ? part.trim() : entry.id().toString());
+            }
+        }
+        if (!states.isEmpty()) return new Palette(states, weights, unknown, null);
+        return new Palette(List.of(fallback.defaultBlockState()), List.of(1.0), unknown, BuiltInRegistries.BLOCK.getKey(fallback).toString());
     }
 
-    /** The block used instead when no entry was known, else null. */
-    public String fallback() {
-        return fallback;
-    }
-
-    public boolean has(BlockState state) {
-        return java.util.Arrays.asList(states).contains(state);
-    }
-
-    public BlockState pick(RandomSource random) {
-        if (states.length == 1) return states[0];
-        double x = random.nextDouble() * total;
-        for (int i = 0; i < cumulative.length; i++) if (x < cumulative[i]) return states[i];
-        return states[states.length - 1];
-    }
-
-    /** Config validator: every entry is a block id with an optional positive weight. */
-    public static boolean valid(Object o) {
-        if (!(o instanceof String s) || s.isBlank()) return false;
-        for (String entry : s.split(",")) {
-            if (entry.isBlank() || parseEntry(entry.trim()) == null) return false;
+    /** Whether every entry is a block id with an optional positive weight. The blocks may not exist. */
+    static boolean isValid(Object value) {
+        if (!(value instanceof String text) || text.isBlank()) return false;
+        for (String part : text.split(",")) {
+            if (part.isBlank() || parseEntry(part.trim()) == null) return false;
         }
         return true;
     }
 
-    /**
-     * Unknown blocks are skipped and listed in {@link #unknown()}, which the reload report shows; if none is
-     * left, {@code fallback} is the whole palette.
-     */
-    public static Palette parse(String spec, Block fallback) {
-        List<BlockState> states = new ArrayList<>();
-        List<Double> weights = new ArrayList<>();
-        List<String> unknown = new ArrayList<>();
-        for (String entry : spec.split(",")) {
-            Entry e = parseEntry(entry.trim());
-            var block = e == null ? java.util.Optional.<Block>empty() : BuiltInRegistries.BLOCK.getOptional(e.id());
-            if (block.isPresent()) {
-                states.add(block.get().defaultBlockState());
-                weights.add(e.weight());
-            } else {
-                unknown.add(e == null ? entry.trim() : e.id().toString());
-            }
-        }
-        if (states.isEmpty()) {
-            return new Palette(List.of(fallback.defaultBlockState()), List.of(1.0), unknown,
-                    BuiltInRegistries.BLOCK.getKey(fallback).toString());
-        }
-        return new Palette(states, weights, unknown, null);
-    }
-
-    private record Entry(ResourceLocation id, double weight) {}
-
-    private static Entry parseEntry(String entry) {
-        int star = entry.indexOf('*');
+    @Nullable
+    private static Entry parseEntry(String text) {
+        int star = text.indexOf('*');
         double weight = 1;
         if (star >= 0) {
             try {
-                weight = Double.parseDouble(entry.substring(star + 1).trim());
-            } catch (NumberFormatException ex) {
+                weight = Double.parseDouble(text.substring(star + 1).trim());
+            } catch (NumberFormatException e) {
                 return null;
             }
+            // Refuses NaN too.
             if (!(weight > 0)) return null;
         }
-        ResourceLocation id = ResourceLocation.tryParse(star >= 0 ? entry.substring(0, star).trim() : entry);
+        ResourceLocation id = ResourceLocation.tryParse(star >= 0 ? text.substring(0, star).trim() : text);
         return id == null ? null : new Entry(id, weight);
+    }
+
+    BlockState pick(RandomSource random) {
+        int last = states.length - 1;
+        if (last == 0) return states[0];
+        double drawn = random.nextDouble() * cumulativeWeights[last];
+        for (int i = 0; i < last; i++) {
+            if (drawn < cumulativeWeights[i]) return states[i];
+        }
+        return states[last];
+    }
+
+    Set<Block> blocks() {
+        Set<Block> blocks = new LinkedHashSet<>();
+        for (BlockState state : states) blocks.add(state.getBlock());
+        return blocks;
+    }
+
+    /** The entries that name no block of this game: a typo, or a mod that is not installed. */
+    List<String> unknown() {
+        return unknown;
+    }
+
+    /** The block used when no entry was known, else null. */
+    @Nullable
+    String fallback() {
+        return fallback;
     }
 }
