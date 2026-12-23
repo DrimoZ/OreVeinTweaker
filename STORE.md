@@ -40,7 +40,9 @@ tuff, studded with raw ore blocks. **Ore Vein Tweaker** lets you decide what the
 - 🧱 **Rebuild them** from any block of any mod - zinc veins for Create, gold veins...
 - ✨ **Add new veins** - as many as you want, one small file each, at the heights you choose
 - 🗺️ **Anywhere you want** - the Nether, the End, modded dimensions; only in some biomes, or never in some
-- 🏛️ **Other shapes** - upright columns, flat layers or solid masses instead of ribbons
+- 🏛️ **Other shapes** - upright columns, flat layers, solid masses, or a shape of your own: tubes, walls, giant pillars
+- 🪨 **The right ore in each rock** - marble tin ore in marble, slate tin ore in slate, found by itself, with the ore blocks of any mod
+- ⚖️ **Plain percentages** - `ore_percent = 40`, spread out or all in the heart of the vein
 - 🔗 **Veins that follow veins** - anthracite only where there is coal
 - 🎲 **Mix blocks** - `"create:zinc_ore*3, minecraft:copper_ore"`: weighted palettes for ore, raw blocks and filler
 - 📊 **Count your ores** - `/oreveintweaker census` shows how much of each ore is around you, even with dozens of modded ores: a short summary in the chat, a web page with everything (sortable, by mod, by height, grouped by ore: a mod's dense or per-stone variants add up to one row) and CSV files, and a comparison of two configs. In English, French, Spanish, German, Portuguese, Russian and Chinese
@@ -64,7 +66,8 @@ file** in `config/oreveintweaker/veins/` - the first launch writes an example to
 
 - [Config file](https://github.com/DrimoZ/OreVeinTweaker/wiki/Config-file) - copper and iron: off, size, richness, blocks
 - [Vein files](https://github.com/DrimoZ/OreVeinTweaker/wiki/Vein-files) - every option of a new vein
-- [Shapes](https://github.com/DrimoZ/OreVeinTweaker/wiki/Shapes) - ribbons, columns, layers, masses
+- [Shapes](https://github.com/DrimoZ/OreVeinTweaker/wiki/Shapes) - ribbons, columns, layers, masses, and your own
+- [Ore by rock](https://github.com/DrimoZ/OreVeinTweaker/wiki/Ore-by-rock) - the ore block of each rock, and veins in chosen rocks only
 - [Where veins generate](https://github.com/DrimoZ/OreVeinTweaker/wiki/Where-veins-generate) - dimensions, biomes, and veins only near another one
 
 ![Recipes](https://raw.githubusercontent.com/DrimoZ/OreVeinTweaker/main/docs/store-art/header_recipes.png)
@@ -90,7 +93,8 @@ More, from one line to a whole modpack: **[Recipes](https://github.com/DrimoZ/Or
 - **Other dimensions?** Vanilla's copper and iron veins are Overworld only; new veins go in any
   dimension you list, the Nether, the End and modded ones included.
 - **More veins, not bigger ones?** `frequency = 3` in a vein file: three times as many, each the same size.
-- **Other shapes than ribbons?** `shape = "column"`, `"layer"` or `"mass"` in a vein file.
+- **Other shapes than ribbons?** `shape = "column"`, `"layer"` or `"mass"` in a vein file, or your own shape file.
+- **One ore block per rock?** `match_rock = true` in a vein file: [Ore by rock](https://github.com/DrimoZ/OreVeinTweaker/wiki/Ore-by-rock).
 - **A vein only where another one is?** `near = "coal"` in a vein file: anthracite only in the coal zones.
 - **Only in some biomes?** `biomes` and `except_biomes`, by id or tag, for every vein, copper and iron
   included.
@@ -111,6 +115,18 @@ More, from one line to a whole modpack: **[Recipes](https://github.com/DrimoZ/Or
 
 <!-- End of the pasted description. -->
 
+
+## Release checklist: 1.6.0
+
+1.5.0 is on CurseForge, Modrinth and GitHub, so the 1.6.0 files carry the `## 1.6.0` section only. Use the
+one of the `26.1` branch: it has one more line, for 26.1.
+
+- [x] Version `1.6.0` in `gradle.properties` on the three branches, `## 1.6.0` heading in `CHANGELOG.md`.
+- [ ] Three jars from `gradlew build`, uploaded to CurseForge, Modrinth (`1.6.0+<minecraft>`) and the
+      GitHub release `v1.6.0`. Same game versions, loaders and Java as in the table below.
+- [ ] The description above pasted again on CurseForge and Modrinth (own shapes, ore by rock, percentages).
+- [ ] The wiki pushed at the same time. Its pages mark what is new with **(1.6.0)**.
+- [ ] Environment unchanged: **Server** required, **client optional**.
 
 ## Release checklist: 1.5.0
 
