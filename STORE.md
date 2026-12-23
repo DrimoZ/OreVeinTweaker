@@ -122,11 +122,12 @@ More, from one line to a whole modpack: **[Recipes](https://github.com/DrimoZ/Or
 one of the `26.1` branch: it has one more line, for 26.1.
 
 - [x] Version `1.6.0` in `gradle.properties` on the three branches, `## 1.6.0` heading in `CHANGELOG.md`.
-- [ ] Three jars from `gradlew build`, uploaded to CurseForge, Modrinth (`1.6.0+<minecraft>`) and the
-      GitHub release `v1.6.0`. Same game versions, loaders and Java as in the table below.
-- [ ] The description above pasted again on CurseForge and Modrinth (own shapes, ore by rock, percentages).
-- [ ] The wiki pushed at the same time. Its pages mark what is new with **(1.6.0)**.
-- [ ] Environment unchanged: **Server** required, **client optional**.
+- [x] Three jars from `gradlew build`, uploaded 2026-12-23 to CurseForge (under review, published
+      automatically once approved) and the GitHub release `v1.6.0`.
+- [ ] Not uploaded to Modrinth: the project is unlisted there (seen 2026-12-23), see its moderation page.
+- [x] The description above pasted again on CurseForge (own shapes, ore by rock, percentages).
+- [x] The wiki pushed at the same time. Its pages mark what is new with **(1.6.0)**.
+- [x] Environment unchanged: **Server** required, **client optional**.
 
 ## Release checklist: 1.5.0
 
