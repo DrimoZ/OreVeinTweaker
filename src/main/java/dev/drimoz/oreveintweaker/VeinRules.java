@@ -9,10 +9,12 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
@@ -24,8 +26,11 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.StructurePiece;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseChunk;
+import net.minecraft.world.level.levelgen.NoiseSettings;
 import net.minecraft.world.level.levelgen.Noises;
 import net.minecraft.world.level.levelgen.PositionalRandomFactory;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -117,6 +122,11 @@ public final class VeinRules {
             if (here != null) return here.pick(random);
             BlockState ore = v.ore().pick(random);
             Block variant = matched.getOrDefault(rock.getBlock(), Map.of()).get(ore.getBlock());
+            // Tuff, which rarely has ores of its own: vanilla puts its deepslate ones there.
+            if (variant == null && rock.is(BlockTags.DEEPSLATE_ORE_REPLACEABLES)) {
+                if (v.oreDeep() != null) return v.oreDeep().pick(random);
+                variant = matched.getOrDefault(Blocks.DEEPSLATE, Map.of()).get(ore.getBlock());
+            }
             return variant == null ? ore : variant.defaultBlockState();
         }
     }
@@ -510,10 +520,11 @@ public final class VeinRules {
      * left exactly as vanilla makes it). Called once per chunk, when its NoiseChunk is made.
      *
      * @param vanillaVeins whether this dimension's noise settings generate vanilla's large veins
+     * @param heights      where this dimension's terrain starts and ends
      */
     @Nullable
     public static NoiseChunk.BlockStateFiller extrasFor(ChunkAccess chunk, @Nullable ResourceLocation dim, boolean vanillaVeins,
-                                                        RandomState state) {
+                                                        NoiseSettings heights, RandomState state) {
         Rules r = rules;
         if (r == null) return null;
         List<Extra> here = r.extras().stream().filter(e -> e.host == null && e.vein.where().in(dim, vanillaVeins)
@@ -522,7 +533,11 @@ public final class VeinRules {
         List<Here> veins = here.stream().map(e -> new Here(e, chunk.getPos())).toList();
         VeinNoises noises = VeinNoises.of(state);
         PositionalRandomFactory base = state.oreRandom();
+        // Bedrock is laid later, in the first and last 5 layers, and only on the plain base block: a vein there left
+        // holes through the floor and the roof of the Nether.
+        int floor = heights.minY() + 5, roof = heights.minY() + heights.height() - 5;
         return ctx -> {
+            if (ctx.blockY() < floor || ctx.blockY() >= roof) return null;
             BlockState placed = applyExtra(ctx, chunk, veins, noises, base, null);
             if (placed == LEAVE) return null;
             if (placed != null && DevTools.ENABLED) DevTools.recordExtra(placed);
@@ -531,12 +546,12 @@ public final class VeinRules {
     }
 
     /**
-     * The veins that depend on the rock, once it is there: called for each chunk after the LOCAL_MODIFICATIONS
-     * features, where rock mods lay their strata (OreSpawn, for Mineralogy), and before any underground
-     * structure, whose stone is not rock. The same algorithm as in the noise stage: it only reads the noises at
-     * a position, so it does not matter when it runs.
+     * The veins that depend on the rock, once it is all there: called for each chunk after the UNDERGROUND_ORES
+     * features (ChunkGeneratorMixin). The same algorithm as in the noise stage: it only reads the noises at a
+     * position, so it does not matter when it runs. Structures are built by then: their volume is left alone, as
+     * the stone and deepslate of an ancient city or a stronghold are walls, not rock.
      */
-    public static void placeInRock(WorldGenLevel level, ChunkAccess chunk, ChunkGenerator generator) {
+    public static void placeInRock(WorldGenLevel level, ChunkAccess chunk, ChunkGenerator generator, StructureManager structures) {
         Rules r = rules;
         if (r == null || r.extras().stream().allMatch(e -> e.host == null)) return;
         ResourceLocation dim = level.getLevel().dimension().location();
@@ -550,6 +565,8 @@ public final class VeinRules {
         PositionalRandomFactory base = state.oreRandom();
         LevelChunkSection[] sections = chunk.getSections();
         int x0 = chunk.getPos().getMinBlockX(), z0 = chunk.getPos().getMinBlockZ();
+        List<BoundingBox> built = structures.startsForStructure(chunk.getPos(), s -> true).stream().flatMap(s -> s.getPieces().stream())
+                .map(StructurePiece::getBoundingBox).filter(b -> b.intersects(x0, z0, x0 + 15, z0 + 15)).toList();
         for (int i = 0; i < sections.length; i++) {
             LevelChunkSection section = sections[i];
             int y0 = SectionPos.sectionToBlockCoord(chunk.getSectionYFromSectionIndex(i));
@@ -561,6 +578,8 @@ public final class VeinRules {
                 if (rock.isAir()) continue;
                 BlockState placed = applyExtra(new DensityFunction.SinglePointContext(x0 + x, y0 + y, z0 + z), chunk, inSection, noises, base, rock);
                 if (placed == null || placed == rock) continue;
+                BlockPos pos = new BlockPos(x0 + x, y0 + y, z0 + z);
+                if (built.stream().anyMatch(b -> b.isInside(pos))) continue;
                 // The section and not the chunk: rock for ore is as solid, so no heightmap changes, and the light
                 // stage, which comes later, looks for the blocks that glow by itself.
                 section.setBlockState(x, y, z, placed, false);

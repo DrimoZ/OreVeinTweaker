@@ -13,9 +13,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 // The veins that depend on the rock (match_rock, rocks). Vanilla asks shouldGenerateStructures once per
-// decoration step, before the step's structures: at the start of UNDERGROUND_STRUCTURES, the rocks of other mods
-// are there (LOCAL_MODIFICATIONS, just before) and no building is. A registered feature would need a registry,
-// so the mod on the client too.
+// decoration step: at the start of UNDERGROUND_DECORATION, all the rock is there, the strata of other mods
+// (LOCAL_MODIFICATIONS) and vanilla's pockets of granite, andesite and tuff (UNDERGROUND_ORES). Before those,
+// a pocket went around the ores already placed and left stone ore in the middle of andesite. A registered
+// feature would need a registry, so the mod on the client too.
 @Mixin(ChunkGenerator.class)
 public abstract class ChunkGeneratorMixin {
     // Chunks are decorated on several threads, each one chunk at a time.
@@ -30,8 +31,8 @@ public abstract class ChunkGeneratorMixin {
     @Inject(method = "applyBiomeDecoration", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/StructureManager;shouldGenerateStructures()Z"))
     private void oreveintweaker$veinsInRock(WorldGenLevel level, ChunkAccess chunk, StructureManager structures, CallbackInfo ci) {
-        if (oreveintweaker$step.get()[0]++ == GenerationStep.Decoration.UNDERGROUND_STRUCTURES.ordinal()) {
-            VeinRules.placeInRock(level, chunk, (ChunkGenerator) (Object) this);
+        if (oreveintweaker$step.get()[0]++ == GenerationStep.Decoration.UNDERGROUND_DECORATION.ordinal()) {
+            VeinRules.placeInRock(level, chunk, (ChunkGenerator) (Object) this, structures);
         }
     }
 }

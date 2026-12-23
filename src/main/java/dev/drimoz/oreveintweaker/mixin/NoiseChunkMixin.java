@@ -55,7 +55,8 @@ public abstract class NoiseChunkMixin implements VeinRules.InChunk {
         NoiseChunkMixin self = (NoiseChunkMixin) (Object) cir.getReturnValue();
         self.oreveintweaker$chunk = chunk;
         self.oreveintweaker$dim = dim;
-        NoiseChunk.BlockStateFiller extras = VeinRules.extrasFor(chunk, dim, settings.oreVeinsEnabled(), state);
+        NoiseChunk.BlockStateFiller extras = VeinRules.extrasFor(chunk, dim, settings.oreVeinsEnabled(),
+                settings.noiseSettings().clampToHeightAccessor(chunk), state);
         if (extras == null) return; // no new vein in this dimension: the chunk is exactly vanilla's
         NoiseChunk.BlockStateFiller vanilla = self.blockStateRule;
         // Null from vanilla = the base block, no fluid, no air, no vanilla vein: the only place to put ours.

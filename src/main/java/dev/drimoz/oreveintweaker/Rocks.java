@@ -1,10 +1,13 @@
 package dev.drimoz.oreveintweaker;
 
+import com.mojang.logging.LogUtils;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -29,6 +32,10 @@ final class Rocks {
     private static final List<String> BUILT = List.of("polished", "cobbled", "cobblestone", "infested", "brick", "bricks", "tile", "tiles",
             "smooth", "chiseled", "cut");
 
+    private static final int SHOWN = 8;
+    /** What the log already has: the rules are built again at each reload. */
+    private static final Set<String> LOGGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     private final Set<Block> rocks = new HashSet<>();
     private RockMatch match;
 
@@ -47,7 +54,7 @@ final class Rocks {
         Map<Block, Palette> given = new HashMap<>();
         for (String s : spec.given()) {
             int eq = s.indexOf('=');
-            Palette p = Palette.parse(s.substring(eq + 1).trim(), net.minecraft.world.level.block.Blocks.STONE);
+            Palette p = Palette.parse(s.substring(eq + 1).trim(), Blocks.STONE);
             missing.addAll(p.unknown());
             // Nothing left of the list: the ore as usual, rather than stone.
             if (p.fallback() == null) blocks(List.of(s.substring(0, eq).trim()), missing).forEach(b -> given.put(b, p));
@@ -82,7 +89,16 @@ final class Rocks {
                 if (e.getValue().ambiguous()) unsure.add(e.getKey() + " (" + e.getValue().ore() + " taken)");
             });
             Set<String> without = new TreeSet<>();
-            for (Block r : rocks) if (!given.contains(r) && !matched.getOrDefault(r, Map.of()).containsKey(ore)) without.add(id(r));
+            boolean deep = matched.getOrDefault(Blocks.DEEPSLATE, Map.of()).containsKey(ore);
+            for (Block r : rocks) {
+                // Tuff takes the deepslate ore (VeinRules.Host.block).
+                boolean own = matched.getOrDefault(r, Map.of()).containsKey(ore)
+                        || deep && r.defaultBlockState().is(BlockTags.DEEPSLATE_ORE_REPLACEABLES);
+                if (!given.contains(r) && !own) without.add(id(r));
+            }
+            // The report is cut for the chat; which rocks still need an ore_by_rock is only useful whole.
+            String all = id(ore) + ", every rock: " + pairs + "; the same block in " + without;
+            if ((pairs.size() > SHOWN || without.size() > SHOWN) && LOGGED.add(all)) LogUtils.getLogger().info("[{}] {}", OreVeinTweaker.MOD_ID, all);
             lines.add("  " + id(ore) + " has its own block in " + pairs.size() + " rocks: " + some(pairs.entrySet().stream()
                     .map(p -> p.getKey() + " = " + p.getValue()).toList()) + "; the same block in: " + some(List.copyOf(without)));
             if (!unsure.isEmpty()) lines.add("    several blocks fit, say which with ore_by_rock: " + some(unsure));
@@ -91,9 +107,8 @@ final class Rocks {
 
     /** The first ones: a pack can have a hundred rocks, and this goes to the chat. */
     private static String some(List<String> list) {
-        int max = 8;
-        return list.isEmpty() ? "none" : String.join(", ", list.subList(0, Math.min(max, list.size())))
-                + (list.size() > max ? " and " + (list.size() - max) + " more" : "");
+        return list.isEmpty() ? "none" : String.join(", ", list.subList(0, Math.min(SHOWN, list.size())))
+                + (list.size() > SHOWN ? " and " + (list.size() - SHOWN) + " more" : "");
     }
 
     private static Set<Block> blocks(List<String> ids, List<String> missing) {

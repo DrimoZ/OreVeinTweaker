@@ -2,7 +2,7 @@
 
 ## 1.6.0
 
-Everything here is for vein files. Existing files generate exactly the same blocks as before.
+Everything here is for vein files. Existing files generate exactly the same blocks as before, but in bedrock.
 
 - **Free sizes.** `size` goes up to 100, and `frequency` x `size` is no longer refused above 4.5: past
   that, the ribbons get thicker while the veins stay apart. When all the rock is taken, the reload
@@ -15,9 +15,11 @@ Everything here is for vein files. Existing files generate exactly the same bloc
   works, and the report now says when it makes a vein all ore, whose filler never shows.
 - **The ore block of each rock**: `match_rock = true` finds the ore's own block for the rock it is in
   (`marble_tin_ore` in marble), by the names and tags of any mod's blocks; `ore_by_rock` gives the others by
-  hand; `rocks` and `except_rocks` choose the rocks. These veins are placed after the rock layers that
-  other mods add. The report lists what was found.
+  hand; `rocks` and `except_rocks` choose the rocks. These veins are placed after the rock layers of
+  other mods and vanilla's pockets of granite, andesite and tuff. The report lists what was found.
 - **`filler` can be left out**: the rock around the ore stays what it is.
+- **Fixed: new veins made holes in the bedrock**, in the floor and roof of the Nether and at the bottom of the
+  Overworld. They now stop 5 blocks before the first and last layers.
 - **`_example.toml`**: the options that restrict a vein (biomes, dimensions, `near`) are commented out, so a
   copy of it no longer generates in a few biomes only.
 - **New veins cost 3.6 times less to generate**, for the same blocks: about 1% of chunk generation time per
