@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.6.0
+
+Everything here is for vein files. Existing files generate exactly the same blocks as before, but in bedrock.
+
+- **Free sizes.** `size` goes up to 100, and `frequency` x `size` is no longer refused above 4.5: past
+  that, the ribbons get thicker while the veins stay apart. When all the rock is taken, the reload
+  report says so.
+- **Shapes of your own**, as files in `config/oreveintweaker/shapes/`, re-read by `/oreveintweaker reload`:
+  `stretch`, `thickness`, `fill`, `hollow`, `holes` and `fade`. A file named `column` changes the column. A
+  vein can also change any of these values for itself.
+- **`ore_percent` and `raw_percent`**: what the vein is made of, in plain percentages, the filler being the
+  rest. `ore_layout` puts the ore as vanilla does, evenly, or all in the `"core"`. `ore_amount` still
+  works, and the report now says when it makes a vein all ore, whose filler never shows.
+- **The ore block of each rock**: `match_rock = true` finds the ore's own block for the rock it is in
+  (`marble_tin_ore` in marble), by the names and tags of any mod's blocks; `ore_by_rock` gives the others by
+  hand; `rocks` and `except_rocks` choose the rocks. These veins are placed after the rock layers of
+  other mods and vanilla's pockets of granite, andesite and tuff. The report lists what was found.
+- **`filler` can be left out**: the rock around the ore stays what it is.
+- **Fixed: new veins made holes in the bedrock**, in the floor and roof of the Nether and at the bottom of the
+  Overworld. They now stop 5 blocks before the first and last layers.
+- **`_example.toml`**: the options that restrict a vein (biomes, dimensions, `near`) are commented out, so a
+  copy of it no longer generates in a few biomes only.
+- **Fixed: one unwritable `_example.toml` turned every vein file off**, in a read-only config folder for example.
+- **Fixed on Minecraft 26.1**: `census y` cut its slabs 16 blocks too low and `census ore` missed the top 16 blocks,
+  and in the Nether and the End new veins left out the blocks with air above them, unlike on the other versions.
+- **Fixed in the commands**: `census diff` with a damaged saved file ended in an error, `census export` failed in
+  a dimension with a `/` in its id, and `strip` announced "~0 s" left at its start and wrote its numbers in the
+  format of the server's system.
+- **New veins cost 3.6 times less to generate**, for the same blocks: about 1% of chunk generation time per
+  50 blocks of height, against 3% in 1.5.0. (The 1 to 2% per vein given until now dated from 1.2.0 and was
+  too low.) The mod now rules out whole cubes where a vein cannot be, instead of reading every block.
+
 ## 1.5.0
 
 - **`frequency`, in vein files: how many veins, apart from how big.** `size` is now the size of each
