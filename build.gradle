@@ -49,15 +49,21 @@ mixin {
     config "${mod_id}.mixins.json"
 }
 
+repositories {
+    mavenCentral()
+}
+
 dependencies {
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+
+    // Plain JUnit, for the classes that use no Minecraft class: `gradlew test`.
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
 }
 
 var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
     var replaceProperties = [
-            minecraft_version      : minecraft_version,
             minecraft_version_range: minecraft_version_range,
-            forge_version          : forge_version,
             forge_version_range    : forge_version_range,
             loader_version_range   : loader_version_range,
             mod_id                 : mod_id,
@@ -90,14 +96,6 @@ tasks.withType(JavaCompile).configureEach {
     options.release = 17
 }
 
-// Plain JUnit, for the code that has no Minecraft class in it (Lang, OreMatch): `gradlew test`.
-repositories {
-    mavenCentral()
-}
-dependencies {
-    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
-    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
-}
 tasks.named('test', Test) {
     useJUnitPlatform()
     testLogging { events 'failed'; exceptionFormat = 'full' }

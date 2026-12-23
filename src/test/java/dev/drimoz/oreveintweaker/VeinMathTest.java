@@ -7,11 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class VeinMathTest {
-    private static final VeinShape MASS = VeinShape.BUILT_IN.get(3);
+    private static final VeinShape MASS = VeinShape.MASS;
 
     /** Vein blocks per block of rock, in vanilla copper's: what `size` x `frequency` promises. */
     private static double volume(VeinMath.Body b) {
-        return VeinMath.half(0.4 - b.shift()) * b.filled() / (VeinMath.half(0.4) * VeinMath.MASS_FILL);
+        return VeinMath.half(0.4 - b.shift()) * b.filled() / (VeinMath.half(0.4) * VeinMath.VANILLA_FILL_WITH_HOLES);
     }
 
     private static VeinShape shape(double fill, double hollow, double holes) {

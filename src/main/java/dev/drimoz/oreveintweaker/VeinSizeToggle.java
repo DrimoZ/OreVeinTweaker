@@ -4,15 +4,13 @@ import net.minecraft.util.KeyDispatchDataCodec;
 import net.minecraft.world.level.levelgen.DensityFunction;
 
 /**
- * The vanilla vein toggle, pushed away from or towards zero per vein type. A vein exists where
- * |toggle| reaches 0.4, so shifting |toggle| moves that threshold - and with it how much of the
- * underground is vein - while keeping vanilla's shapes. Only ever handed to OreVeinifier, which only
- * calls compute().
+ * Vanilla's vein toggle, shifted by the size of each vein type. A vein exists where |toggle| reaches 0.4, so the
+ * shift changes how much of the underground is vein and keeps vanilla's shapes.
  */
 public record VeinSizeToggle(DensityFunction vanilla) implements DensityFunction {
     @Override
-    public double compute(FunctionContext ctx) {
-        return VeinRules.resizeToggle(vanilla.compute(ctx));
+    public double compute(FunctionContext context) {
+        return VeinRules.resizeToggle(vanilla.compute(context));
     }
 
     @Override
@@ -35,7 +33,7 @@ public record VeinSizeToggle(DensityFunction vanilla) implements DensityFunction
         return vanilla.maxValue() + VeinMath.MAX_SHIFT;
     }
 
-    // Never serialized: this function only exists inside a live NoiseChunk.
+    /** Never used: the function only lives inside a NoiseChunk and is not serialized. */
     @Override
     public KeyDispatchDataCodec<? extends DensityFunction> codec() {
         return vanilla.codec();

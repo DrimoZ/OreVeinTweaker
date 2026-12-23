@@ -1,5 +1,7 @@
 package dev.drimoz.oreveintweaker;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -14,132 +16,164 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
- * `match_rock`: which block is this ore in that rock ("minecraft:coal_ore" in marble is "kubejs:marble_coal_ore"),
- * from the names and tags of the blocks that exist. Two signs, checked on the tagged ores of 1180 mod jars: the
- * variant's name is the ore's with a rock's name put in it (right for 92% of them), and the tag
- * ores_in_ground/&lt;rock&gt;, which covers the rest. No Minecraft class: plain JUnit tests it.
+ * `match_rock`: finds an ore's own block in each rock ("kubejs:marble_coal_ore" for coal in marble) from the names and
+ * tags of the blocks. The variant's name is the ore's with a rock's name put in it, which is right for 92% of the
+ * tagged ores of 1180 mods, and the tag ores_in_ground/&lt;rock&gt; covers the others. No Minecraft class, so that
+ * plain JUnit can test it.
  */
 final class RockMatch {
     /**
-     * @param rock      block ids that are the rock: every mod's marble
+     * @param rocks     the blocks that are this rock: every mod's marble
      * @param ore       the ore's block in it
-     * @param ambiguous another block fits as well: worth a line in the report
+     * @param ambiguous another block fits as well
      */
-    record Variant(Set<String> rock, String ore, boolean ambiguous) {}
+    record Variant(Set<String> rocks, String ore, boolean ambiguous) {}
 
-    private record Candidate(String ore, boolean named, boolean sameMod) {}
+    /** @param named the block's name says the rock, not only its tag */
+    private record Candidate(String ore, boolean named, boolean sameMod) {
+        /** The better first. Equal when only the alphabet can tell them apart. */
+        static final Comparator<Candidate> ORDER = Comparator.comparing((Candidate c) -> !c.named).thenComparing(c -> !c.sameMod);
+    }
 
-    // Mods shorten these in ore names, and the tags do not agree either: ores_in_ground/end and /end_stone.
-    private static final Map<String, String> SHORT = Map.of("nether", "netherrack", "end", "end_stone", "endstone", "end_stone");
-    private static final Set<String> NOT_A_NAME = Set.of("ore", "ores", "block");
+    private static final String GROUND_TAG = "ores_in_ground/";
+    /** What mods shorten in the names of ores, and in the tags. */
+    private static final Map<String, String> FULL_NAMES = Map.of("nether", "netherrack", "end", "end_stone", "endstone", "end_stone");
+    private static final Set<String> GENERIC_WORDS = Set.of("ore", "ores", "block");
 
     private final Collection<String> blocks;
-    private final Function<String, Collection<String>> tags;
-    /** Blocks by path, and by namespace_path: some packs write the rock's mod in the ore's name. */
-    private final Map<String, Set<String>> byName = new HashMap<>();
-    private final Set<String> rockNames = new HashSet<>(SHORT.keySet());
+    private final Function<String, Collection<String>> tagsOf;
+    /** The blocks by name, and by mod_name, as some packs write the rock's mod in the ore's name. */
+    private final Map<String, Set<String>> blocksByName = new HashMap<>();
+    private final Set<String> rockNames = new HashSet<>(FULL_NAMES.keySet());
 
     /**
-     * @param tags  a block's tag ids
-     * @param rocks the blocks known to be rocks, to find the rock an ore's own name starts from
+     * @param blocks every block id
+     * @param tagsOf a block's tag ids
+     * @param rocks  the ids of the blocks known to be rocks
      */
-    RockMatch(Collection<String> blocks, Function<String, Collection<String>> tags, Collection<String> rocks) {
+    RockMatch(Collection<String> blocks, Function<String, Collection<String>> tagsOf, Collection<String> rocks) {
         this.blocks = blocks;
-        this.tags = tags;
+        this.tagsOf = tagsOf;
         for (String id : blocks) {
-            byName.computeIfAbsent(name(id), k -> new HashSet<>()).add(id);
-            byName.computeIfAbsent(mod(id) + "_" + name(id), k -> new HashSet<>()).add(id);
+            blocksByName.computeIfAbsent(name(id), k -> new HashSet<>()).add(id);
+            blocksByName.computeIfAbsent(mod(id) + "_" + name(id), k -> new HashSet<>()).add(id);
         }
         rockNames.addAll(List.of("stone", "deepslate", "netherrack", "end_stone"));
         rocks.forEach(id -> rockNames.add(name(id)));
     }
 
-    /** The ore's block in every rock it has one for, its own rock aside, by rock name. */
+    /** By rock name, the ore's block in every rock that has one. The rock the ore itself is in is left out. */
     Map<String, Variant> variants(String ore) {
-        String base = name(ore), own = ground(ore), stripped = ownRock(base);
-        if (stripped != null) {
-            if (own == null) own = SHORT.getOrDefault(stripped, stripped);
-            base = remove(base, stripped);
+        String baseName = name(ore);
+        String ownRock = rockFromTags(ore);
+        String rockInName = rockInName(baseName);
+        if (rockInName != null) {
+            if (ownRock == null) ownRock = FULL_NAMES.getOrDefault(rockInName, rockInName);
+            baseName = without(baseName, rockInName);
         }
-        if (own == null) own = "stone";
-        String family = OreMatch.family(tags.apply(ore)), mod = mod(ore);
-        Map<String, List<Candidate>> found = new TreeMap<>();
-        for (String id : blocks) {
-            if (id.equals(ore)) continue;
-            String put = inserted(name(id), base);
-            if (put == null) continue;
-            // Two families are two ores, whatever the names: another mod's ruby may be a different one.
-            String f = OreMatch.family(tags.apply(id));
-            if (family != null && f != null && !family.equals(f)) continue;
-            String ground = ground(id), rock = null;
-            boolean named = true;
-            if (put.isEmpty()) {
-                // The same name with no rock in it: its tag says which, else it is its mod's plain stone one.
-                rock = ground != null ? ground : mod(id).equals(mod) ? "stone" : null;
-            } else if (byName.containsKey(put)) {
-                rock = put;
-            } else if (ground != null && f != null && f.equals(family)) {
-                // "other_tin_ore": no rock of that name, but the tag knows. Last choice, as "dense_" would pass too.
-                rock = ground;
-                named = false;
-            }
-            if (rock == null || rock.equals(own)) continue;
-            found.computeIfAbsent(rock, k -> new ArrayList<>()).add(new Candidate(id, named, mod(id).equals(mod)));
+        if (ownRock == null) ownRock = "stone";
+
+        Map<String, List<Candidate>> candidates = new TreeMap<>();
+        String family = OreMatch.family(tagsOf.apply(ore));
+        for (String block : blocks) {
+            if (!block.equals(ore)) addCandidate(candidates, block, baseName, ownRock, family, mod(ore));
         }
-        Map<String, Variant> out = new TreeMap<>();
-        Comparator<Candidate> better = Comparator.comparing((Candidate c) -> !c.named()).thenComparing(c -> !c.sameMod());
-        found.forEach((rock, list) -> {
-            Set<String> ids = byName.get(rock);
-            if (ids == null) return;
-            list.sort(better.thenComparing(Candidate::ore));
-            boolean tie = list.size() > 1 && better.compare(list.get(0), list.get(1)) == 0;
-            out.put(rock, new Variant(ids, list.get(0).ore(), tie));
+
+        Map<String, Variant> variants = new TreeMap<>();
+        candidates.forEach((rock, found) -> {
+            Set<String> rocks = blocksByName.get(rock);
+            if (rocks == null) return;
+            found.sort(Candidate.ORDER.thenComparing(Candidate::ore));
+            boolean ambiguous = found.size() > 1 && Candidate.ORDER.compare(found.get(0), found.get(1)) == 0;
+            variants.put(rock, new Variant(rocks, found.get(0).ore(), ambiguous));
         });
-        return out;
+        return variants;
     }
 
-    /** The rock a tag says the ore is in: "netherrack" for #forge:ores_in_ground/netherrack, or null. */
-    private String ground(String id) {
-        return tags.apply(id).stream().map(t -> t.substring(t.indexOf(':') + 1))
-                .filter(p -> p.startsWith("ores_in_ground/")).map(p -> p.substring(15)).map(p -> SHORT.getOrDefault(p, p))
+    /** Adds the block under its rock, if it is the ore {@code baseName} in another rock. */
+    private void addCandidate(Map<String, List<Candidate>> candidates, String block, String baseName, String ownRock,
+                              @Nullable String family, String oreMod) {
+        String added = addedWords(name(block), baseName);
+        if (added == null) return;
+        // Two families are two ores, whatever the names: another mod's ruby may be another gem.
+        String blockFamily = OreMatch.family(tagsOf.apply(block));
+        if (family != null && blockFamily != null && !family.equals(blockFamily)) return;
+
+        String taggedRock = rockFromTags(block);
+        boolean sameMod = mod(block).equals(oreMod);
+        boolean named = true;
+        String rock = null;
+        if (added.isEmpty()) {
+            // The same name, without a rock. Untagged, it is the plain stone one of its own mod.
+            if (taggedRock != null) rock = taggedRock;
+            else if (sameMod) rock = "stone";
+        } else if (blocksByName.containsKey(added)) {
+            rock = added;
+        } else if (taggedRock != null && blockFamily != null && blockFamily.equals(family)) {
+            // "other_tin_ore" names no rock, but its tags do. "dense_tin_ore" passes here too, so it comes last.
+            rock = taggedRock;
+            named = false;
+        }
+        if (rock == null || rock.equals(ownRock)) return;
+        candidates.computeIfAbsent(rock, k -> new ArrayList<>()).add(new Candidate(block, named, sameMod));
+    }
+
+    /** "netherrack" for a block tagged #forge:ores_in_ground/netherrack. */
+    @Nullable
+    private String rockFromTags(String block) {
+        return tagsOf.apply(block).stream()
+                .map(tag -> tag.substring(tag.indexOf(':') + 1))
+                .filter(path -> path.startsWith(GROUND_TAG))
+                .map(path -> path.substring(GROUND_TAG.length()))
+                .map(rock -> FULL_NAMES.getOrDefault(rock, rock))
                 .sorted().findFirst().orElse(null);
     }
 
-    /** The longest rock name in the ore's own ("deepslate" in deepslate_coal_ore), or null. */
-    private String ownRock(String base) {
-        String best = null;
-        for (String r : rockNames) {
-            if (!("_" + base + "_").contains("_" + r + "_") || best != null && r.length() <= best.length()) continue;
-            // "rock_salt_ore" is the ore of rock salt, not some ore in it: a name must be left.
-            if (!Arrays.stream(remove(base, r).split("_")).allMatch(w -> w.isEmpty() || NOT_A_NAME.contains(w))) best = r;
+    /** The longest rock name in an ore's name: "deepslate" in deepslate_coal_ore. */
+    @Nullable
+    private String rockInName(String oreName) {
+        String longest = null;
+        for (String rock : rockNames) {
+            if (longest != null && rock.length() <= longest.length()) continue;
+            if (!("_" + oreName + "_").contains("_" + rock + "_")) continue;
+            // "rock_salt_ore" is the ore of rock salt, not an ore in it: something else has to be left.
+            boolean namesAnOre = Arrays.stream(without(oreName, rock).split("_"))
+                    .anyMatch(word -> !word.isEmpty() && !GENERIC_WORDS.contains(word));
+            if (namesAnOre) longest = rock;
         }
-        return best;
+        return longest;
     }
 
-    private static String remove(String name, String part) {
-        String s = ("_" + name + "_").replaceFirst("_" + Pattern.quote(part) + "_", "_");
-        return s.length() <= 2 ? "" : s.substring(1, s.length() - 1);
+    private static String without(String name, String words) {
+        String rest = ("_" + name + "_").replaceFirst("_" + Pattern.quote(words) + "_", "_");
+        return rest.length() <= 2 ? "" : rest.substring(1, rest.length() - 1);
     }
 
     /**
-     * What {@code name} has more than {@code base}, put in one place: "end_stone" in tin_end_ore for tin_ore, a
-     * block's name when there is one. "" when they are equal, null when they do not differ that way.
+     * The words that {@code name} has more than {@code baseName}, if they are all in one place: "end_stone" for
+     * tin_end_ore and tin_ore. "" when the names are equal, null when they differ in another way.
      */
-    private String inserted(String name, String base) {
-        if (name.equals(base)) return "";
-        int more = name.length() - base.length();
-        if (more < 2 || base.isEmpty()) return null;
-        String n = "_" + name + "_", b = "_" + base + "_", any = null;
-        for (int i = 0; i < b.length(); i++) {
-            if (b.charAt(i) != '_' || n.charAt(i) != '_' || !n.startsWith(b.substring(0, i)) || !n.endsWith(b.substring(i))) continue;
-            String put = n.substring(i + 1, i + more);
-            if (put.startsWith("in_")) put = put.substring(3);
-            else if (put.endsWith("_in")) put = put.substring(0, put.length() - 3);
-            put = SHORT.getOrDefault(put, put);
-            if (byName.containsKey(put)) return put;
-            any = put;
+    @Nullable
+    private String addedWords(String name, String baseName) {
+        if (name.equals(baseName)) return "";
+        int addedLength = name.length() - baseName.length();
+        if (addedLength < 2 || baseName.isEmpty()) return null;
+
+        // With "_" at both ends, words can be added at the start, between two words and at the end alike.
+        String full = "_" + name + "_";
+        String base = "_" + baseName + "_";
+        String added = null;
+        for (int i = 0; i < base.length(); i++) {
+            boolean betweenWords = base.charAt(i) == '_' && full.charAt(i) == '_';
+            if (!betweenWords || !full.startsWith(base.substring(0, i)) || !full.endsWith(base.substring(i))) continue;
+            added = full.substring(i + 1, i + addedLength);
+            if (added.startsWith("in_")) added = added.substring("in_".length());
+            else if (added.endsWith("_in")) added = added.substring(0, added.length() - "_in".length());
+            added = FULL_NAMES.getOrDefault(added, added);
+            // A repeated word can fit in two places: the one that gives a block's name is right.
+            if (blocksByName.containsKey(added)) return added;
         }
-        return any;
+        return added;
     }
 
     private static String mod(String id) {

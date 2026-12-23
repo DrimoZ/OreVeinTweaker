@@ -22,6 +22,10 @@ Everything here is for vein files. Existing files generate exactly the same bloc
   Overworld. They now stop 5 blocks before the first and last layers.
 - **`_example.toml`**: the options that restrict a vein (biomes, dimensions, `near`) are commented out, so a
   copy of it no longer generates in a few biomes only.
+- **Fixed: one unwritable `_example.toml` turned every vein file off**, in a read-only config folder for example.
+- **Fixed in the commands**: `census diff` with a damaged saved file ended in an error, `census export` failed in
+  a dimension with a `/` in its id, and `strip` announced "~0 s" left at its start and wrote its numbers in the
+  format of the server's system.
 - **New veins cost 3.6 times less to generate**, for the same blocks: about 1% of chunk generation time per
   50 blocks of height, against 3% in 1.5.0. (The 1 to 2% per vein given until now dated from 1.2.0 and was
   too low.) The mod now rules out whole cubes where a vein cannot be, instead of reading every block.

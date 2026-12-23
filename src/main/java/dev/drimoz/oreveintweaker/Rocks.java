@@ -1,6 +1,6 @@
 package dev.drimoz.oreveintweaker;
 
-import com.mojang.logging.LogUtils;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -8,8 +8,11 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -18,118 +21,147 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Turns a vein file's rock options into the blocks of this game. Block tags are only known once a world's
- * datapacks are read: VeinCommand rebuilds the rules then, and at each /reload.
+ * Turns the rock options of the vein files into the blocks of this game. Needs the block tags, which come with a
+ * world's datapacks: before that there is no rock, and nothing is reported.
  */
 final class Rocks {
-    // What each mod loader and vanilla call rock. A tag that does not exist holds nothing.
-    private static final List<String> TAGS = List.of("minecraft:base_stone_overworld", "minecraft:base_stone_nether",
+    /** What vanilla and the mod loaders call rock. A tag that does not exist is empty. */
+    private static final List<String> ROCK_TAGS = List.of("minecraft:base_stone_overworld", "minecraft:base_stone_nether",
             "minecraft:stone_ore_replaceables", "minecraft:deepslate_ore_replaceables", "forge:stone", "forge:netherrack",
             "forge:end_stones", "c:stones", "c:netherracks", "c:end_stones");
-    // The same tags hold what is built, not found.
-    private static final List<String> BUILT = List.of("polished", "cobbled", "cobblestone", "infested", "brick", "bricks", "tile", "tiles",
-            "smooth", "chiseled", "cut");
+    /** Words in the names of the built blocks that these tags hold as well. */
+    private static final Set<String> BUILT_BLOCK_WORDS = Set.of("polished", "cobbled", "cobblestone", "infested", "brick", "bricks",
+            "tile", "tiles", "smooth", "chiseled", "cut");
 
+    /** A pack can have a hundred rocks, and the report goes to the chat. */
     private static final int SHOWN = 8;
-    /** What the log already has: the rules are built again at each reload. */
-    private static final Set<String> LOGGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** The complete lists already in the log, as the rules are built again at each reload. */
+    private static final Set<String> LOGGED = ConcurrentHashMap.newKeySet();
 
     private final Set<Block> rocks = new HashSet<>();
-    private RockMatch match;
+    /** Made for the first vein that needs it: it goes through the tags of every block. */
+    @Nullable
+    private RockMatch rockMatch;
 
     Rocks() {
-        for (String t : TAGS) {
-            for (Block b : tagged(t)) {
-                if (java.util.Arrays.stream(id(b).split("[:_/]")).noneMatch(BUILT::contains)) rocks.add(b);
+        for (String tag : ROCK_TAGS) {
+            for (Block block : blocksIn(tag)) {
+                if (Arrays.stream(id(block).split("[:_/]")).noneMatch(BUILT_BLOCK_WORDS::contains)) rocks.add(block);
             }
         }
     }
 
-    /** @param lines what the reload report says of it: four spaces first for a warning */
-    VeinRules.Host host(VeinFiles.RockSpec spec, Palette ore, List<String> lines) {
+    RockRules rulesFor(VeinSpec.RockOptions options, Palette ore, VeinReport report) {
         List<String> missing = new ArrayList<>();
-        Set<Block> only = spec.only() == null ? null : blocks(spec.only(), missing), except = blocks(spec.except(), missing);
+        Set<Block> only = options.only() == null ? null : blocks(options.only(), missing);
+        Set<Block> except = blocks(options.except(), missing);
         Map<Block, Palette> given = new HashMap<>();
-        for (String s : spec.given()) {
-            int eq = s.indexOf('=');
-            Palette p = Palette.parse(s.substring(eq + 1).trim(), Blocks.STONE);
-            missing.addAll(p.unknown());
-            // Nothing left of the list: the ore as usual, rather than stone.
-            if (p.fallback() == null) blocks(List.of(s.substring(0, eq).trim()), missing).forEach(b -> given.put(b, p));
+        for (VeinSpec.RockOre entry : options.given()) {
+            Palette palette = Palette.parse(entry.ore(), Blocks.STONE);
+            missing.addAll(palette.unknown());
+            // With no known block left, the vein's own ore is better than the fallback's stone.
+            if (palette.fallback() == null) {
+                blocks(List.of(entry.rock()), missing).forEach(rock -> given.put(rock, palette));
+            }
         }
+
         Map<Block, Map<Block, Block>> matched = new HashMap<>();
-        // Before a world is loaded there are no tags, so no rocks: nothing to say yet.
-        boolean ready = !rocks.isEmpty();
-        if (spec.match() && ready) match(ore, matched, given.keySet(), lines);
-        if (ready && !missing.isEmpty()) lines.add("    rocks not in this game, left out: " + String.join(", ", missing));
-        if (ready && only != null && only.isEmpty()) lines.add("    none of its rocks is in this game, so it never generates");
-        return new VeinRules.Host(only, except, given, matched, rocks);
-    }
-
-    private void match(Palette ores, Map<Block, Map<Block, Block>> matched, Set<Block> given, List<String> lines) {
-        if (match == null) {
-            Map<String, List<String>> tags = new HashMap<>();
-            for (Block b : BuiltInRegistries.BLOCK) {
-                tags.put(id(b), b.builtInRegistryHolder().tags().map(t -> t.location().toString()).toList());
+        if (!rocks.isEmpty()) {
+            if (options.match()) {
+                for (Block block : ore.blocks()) findVariants(block, matched, given.keySet(), report);
             }
-            match = new RockMatch(tags.keySet(), tags::get, rocks.stream().map(Rocks::id).toList());
+            if (!missing.isEmpty()) report.warnAboutVein("rocks not in this game, left out: " + String.join(", ", missing));
+            if (only != null && only.isEmpty()) report.warnAboutVein("none of its rocks is in this game, so it never generates");
         }
-        for (Block ore : ores.blocks()) {
-            Map<String, String> pairs = new LinkedHashMap<>();
-            List<String> unsure = new ArrayList<>();
-            // The longest rock name last, to win: "mineralogy_marble" is more precise than "marble".
-            match.variants(id(ore)).entrySet().stream().sorted(Comparator.comparing(e -> e.getKey().length())).forEach(e -> {
-                Block variant = BuiltInRegistries.BLOCK.get(ResourceLocation.tryParse(e.getValue().ore()));
-                for (String rock : e.getValue().rock()) {
-                    matched.computeIfAbsent(BuiltInRegistries.BLOCK.get(ResourceLocation.tryParse(rock)), k -> new HashMap<>()).put(ore, variant);
-                }
-                pairs.put(e.getKey(), e.getValue().ore());
-                if (e.getValue().ambiguous()) unsure.add(e.getKey() + " (" + e.getValue().ore() + " taken)");
-            });
-            Set<String> without = new TreeSet<>();
-            boolean deep = matched.getOrDefault(Blocks.DEEPSLATE, Map.of()).containsKey(ore);
-            for (Block r : rocks) {
-                // Tuff takes the deepslate ore (VeinRules.Host.block).
-                boolean own = matched.getOrDefault(r, Map.of()).containsKey(ore)
-                        || deep && r.defaultBlockState().is(BlockTags.DEEPSLATE_ORE_REPLACEABLES);
-                if (!given.contains(r) && !own) without.add(id(r));
+        return new RockRules(rocks, only, except, given, matched);
+    }
+
+    /** Adds the ore's own block in each rock to {@code matched}, and reports what was found. */
+    private void findVariants(Block ore, Map<Block, Map<Block, Block>> matched, Set<Block> given, VeinReport report) {
+        Map<String, String> oreByRock = new LinkedHashMap<>();
+        List<String> ambiguous = new ArrayList<>();
+        // The longest rock name last, to win: "mineralogy_marble" is more precise than "marble".
+        rockMatch().variants(id(ore)).entrySet().stream()
+                .sorted(Comparator.comparing(found -> found.getKey().length()))
+                .forEach(found -> {
+                    RockMatch.Variant variant = found.getValue();
+                    for (String rock : variant.rocks()) {
+                        matched.computeIfAbsent(block(rock), k -> new HashMap<>()).put(ore, block(variant.ore()));
+                    }
+                    oreByRock.put(found.getKey(), variant.ore());
+                    if (variant.ambiguous()) ambiguous.add(found.getKey() + " (" + variant.ore() + " taken)");
+                });
+
+        boolean hasDeepslateOre = hasVariant(matched, Blocks.DEEPSLATE, ore);
+        Set<String> without = new TreeSet<>();
+        for (Block rock : rocks) {
+            // As in RockRules, the deepslate ore stands in for the missing one in tuff.
+            boolean covered = given.contains(rock) || hasVariant(matched, rock, ore)
+                    || hasDeepslateOre && rock.defaultBlockState().is(BlockTags.DEEPSLATE_ORE_REPLACEABLES);
+            if (!covered) without.add(id(rock));
+        }
+        report(ore, oreByRock, without, ambiguous, report);
+    }
+
+    private static boolean hasVariant(Map<Block, Map<Block, Block>> matched, Block rock, Block ore) {
+        return matched.getOrDefault(rock, Map.of()).containsKey(ore);
+    }
+
+    private static void report(Block ore, Map<String, String> oreByRock, Set<String> without, List<String> ambiguous, VeinReport report) {
+        if (oreByRock.size() > SHOWN || without.size() > SHOWN) {
+            String everything = id(ore) + ", every rock: " + oreByRock + "; the same block in " + without;
+            if (LOGGED.add(everything)) OreVeinTweaker.LOG.info(everything);
+        }
+        List<String> pairs = oreByRock.entrySet().stream().map(e -> e.getKey() + " = " + e.getValue()).toList();
+        report.info(id(ore) + " has its own block in " + pairs.size() + " rocks: " + firstOf(pairs)
+                + "; the same block in: " + firstOf(without));
+        if (!ambiguous.isEmpty()) report.warnAboutVein("several blocks fit, say which with ore_by_rock: " + firstOf(ambiguous));
+    }
+
+    private static String firstOf(Collection<String> names) {
+        if (names.isEmpty()) return "none";
+        String first = String.join(", ", names.stream().limit(SHOWN).toList());
+        return names.size() > SHOWN ? first + " and " + (names.size() - SHOWN) + " more" : first;
+    }
+
+    private RockMatch rockMatch() {
+        if (rockMatch == null) {
+            Map<String, List<String>> tagsByBlock = new HashMap<>();
+            for (Block block : BuiltInRegistries.BLOCK) {
+                tagsByBlock.put(id(block), block.builtInRegistryHolder().tags().map(tag -> tag.location().toString()).toList());
             }
-            // The report is cut for the chat; which rocks still need an ore_by_rock is only useful whole.
-            String all = id(ore) + ", every rock: " + pairs + "; the same block in " + without;
-            if ((pairs.size() > SHOWN || without.size() > SHOWN) && LOGGED.add(all)) LogUtils.getLogger().info("[{}] {}", OreVeinTweaker.MOD_ID, all);
-            lines.add("  " + id(ore) + " has its own block in " + pairs.size() + " rocks: " + some(pairs.entrySet().stream()
-                    .map(p -> p.getKey() + " = " + p.getValue()).toList()) + "; the same block in: " + some(List.copyOf(without)));
-            if (!unsure.isEmpty()) lines.add("    several blocks fit, say which with ore_by_rock: " + some(unsure));
+            rockMatch = new RockMatch(tagsByBlock.keySet(), tagsByBlock::get, rocks.stream().map(Rocks::id).toList());
         }
+        return rockMatch;
     }
 
-    /** The first ones: a pack can have a hundred rocks, and this goes to the chat. */
-    private static String some(List<String> list) {
-        return list.isEmpty() ? "none" : String.join(", ", list.subList(0, Math.min(SHOWN, list.size())))
-                + (list.size() > SHOWN ? " and " + (list.size() - SHOWN) + " more" : "");
-    }
-
-    private static Set<Block> blocks(List<String> ids, List<String> missing) {
-        Set<Block> out = new HashSet<>();
-        for (String s : ids) {
-            Set<Block> found = s.startsWith("#") ? tagged(s.substring(1))
-                    : BuiltInRegistries.BLOCK.getOptional(ResourceLocation.tryParse(s)).map(Set::of).orElse(Set.of());
-            if (found.isEmpty()) missing.add(s);
-            out.addAll(found);
+    private static Set<Block> blocks(List<String> idsAndTags, List<String> missing) {
+        Set<Block> blocks = new HashSet<>();
+        for (String name : idsAndTags) {
+            Set<Block> found = name.startsWith("#") ? blocksIn(name.substring(1))
+                    : BuiltInRegistries.BLOCK.getOptional(ResourceLocation.tryParse(name)).map(Set::of).orElse(Set.of());
+            if (found.isEmpty()) missing.add(name);
+            blocks.addAll(found);
         }
-        return out;
+        return blocks;
     }
 
-    private static Set<Block> tagged(String tag) {
-        TagKey<Block> key = TagKey.create(Registries.BLOCK, ResourceLocation.tryParse(tag));
-        Set<Block> out = new HashSet<>();
-        for (Block b : BuiltInRegistries.BLOCK) if (b.builtInRegistryHolder().is(key)) out.add(b);
-        return out;
+    private static Set<Block> blocksIn(String tag) {
+        Set<Block> blocks = new HashSet<>();
+        for (Holder<Block> holder : BuiltInRegistries.BLOCK.getTagOrEmpty(TagKey.create(Registries.BLOCK, ResourceLocation.tryParse(tag)))) {
+            blocks.add(holder.value());
+        }
+        return blocks;
     }
 
-    private static String id(Block b) {
-        return BuiltInRegistries.BLOCK.getKey(b).toString();
+    private static Block block(String id) {
+        return BuiltInRegistries.BLOCK.get(ResourceLocation.tryParse(id));
+    }
+
+    private static String id(Block block) {
+        return BuiltInRegistries.BLOCK.getKey(block).toString();
     }
 }

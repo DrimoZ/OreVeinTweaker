@@ -1,0 +1,26 @@
+# A shape of your own. Copy this file, remove the leading '_' from the name, and edit the copy: the
+# shape has the file's name, "tube" for tube.toml, to write in a vein file: shape = "tube".
+# /oreveintweaker reload applies it. Every option can be left out: vanilla's value is given each
+# time. A file named ribbon, column, layer or mass replaces that shape. Rewritten at every start.
+#
+# A vein is a zone, and ribbons winding through it. `size` in the vein file is the vein's blocks,
+# whatever the shape: fuller ribbons give a smaller zone, not more blocks.
+
+# How much bigger the vein is along each axis: [x, y, z], y is up. Vanilla: [1, 1, 1].
+# [0.5, 3, 0.5] is "column", [3, 0.5, 3] is "layer", [4, 4, 0.5] makes walls.
+stretch = [1, 4, 1]
+
+# How thick the ribbons are, 1 = vanilla's. Thicker ones are longer too, and fewer.
+thickness = 2
+
+# The part of the zone that the ribbons take: 0.037 = vanilla, 1 = all of it (no ribbons, as "mass").
+fill = 0.3
+
+# The part of a ribbon's width left empty in its middle: 0 = vanilla, 0.6 = a tube.
+hollow = 0.6
+
+# The part of the blocks left out at random: 0.3 = vanilla, 0 = solid.
+holes = 0
+
+# Over how many blocks the vein thins out at the top and bottom of its heights: 20 = vanilla, 0 = cut.
+fade = 5

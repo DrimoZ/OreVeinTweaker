@@ -1,22 +1,22 @@
 package dev.drimoz.oreveintweaker;
 
-import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.common.ForgeConfigSpec;
 
 import java.util.List;
 
+/** config/oreveintweaker-common.toml: copper, iron, three more veins kept for old configs, and the commands. */
 public final class VeinConfig {
-    // Past ~3 the gain flattens: most of the underground is already vein. 4.5 is where the measured
-    // table (VeinRules.SHARE) still resolves the toggle; ore_amount 5 and raw 50 are where the formulas
-    // in VeinRules.place reach 100% ore / 98% raw, so more would change nothing.
+    /** Vanilla's ribbons cannot hold more: at 4.5, nearly all the rock is in a zone. */
     public static final double MAX_SIZE = 4.5;
+    /** All ore, no filler. More would change nothing. */
     public static final double MAX_ORE_AMOUNT = 5.0;
+    /** 98% of the ore as raw blocks. More would change nothing. */
     public static final double MAX_RAW_AMOUNT = 50.0;
 
     public static final ForgeConfigSpec SPEC;
     public static final Vein COPPER;
     public static final Vein IRON;
-    public static final Extra[] EXTRA;
+    public static final Slot[] SLOTS;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> CENSUS_BLOCKS;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> STRIP_KEEP;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> STRIP_REMOVE;
@@ -38,7 +38,7 @@ public final class VeinConfig {
                        ForgeConfigSpec.ConfigValue<List<? extends String>> biomes,
                        ForgeConfigSpec.ConfigValue<List<? extends String>> exceptBiomes) {}
 
-    public record Extra(Vein vein, ForgeConfigSpec.IntValue minY, ForgeConfigSpec.IntValue maxY) {}
+    public record Slot(Vein vein, ForgeConfigSpec.IntValue minY, ForgeConfigSpec.IntValue maxY) {}
 
     static {
         var b = new ForgeConfigSpec.Builder();
@@ -48,12 +48,11 @@ public final class VeinConfig {
         IRON = vein(b, "iron", "Large iron veins: tuff with deepslate iron ore, between Y -60 and -8.",
                 true, "minecraft:deepslate_iron_ore", "minecraft:raw_iron_block", "minecraft:tuff");
         b.pop();
-        // ponytail: three fixed slots, not a list - Forge's config has no usable list of tables, and
-        // each extra vein costs one more noise sample per underground block.
-        EXTRA = new Extra[]{
-                extra(b, 1, "minecraft:deepslate_gold_ore", "minecraft:raw_gold_block", "minecraft:smooth_basalt", -60, -10),
-                extra(b, 2, "minecraft:coal_ore", "minecraft:coal_block", "minecraft:andesite", 0, 60),
-                extra(b, 3, "minecraft:deepslate_redstone_ore", "minecraft:redstone_block", "minecraft:calcite", -60, -20)};
+        // Three fixed slots, as a config has no usable list of tables: vein files came later, for that reason.
+        SLOTS = new Slot[]{
+                slot(b, 1, "minecraft:deepslate_gold_ore", "minecraft:raw_gold_block", "minecraft:smooth_basalt", -60, -10),
+                slot(b, 2, "minecraft:coal_ore", "minecraft:coal_block", "minecraft:andesite", 0, 60),
+                slot(b, 3, "minecraft:deepslate_redstone_ore", "minecraft:redstone_block", "minecraft:calcite", -60, -20)};
         CENSUS_BLOCKS = b.comment("Extra blocks counted by /oreveintweaker census, next to every ore and raw/storage block.",
                         "Any block id, from any mod, e.g. [\"minecraft:andesite\", \"minecraft:tuff\"].")
                 .push("census").defineListAllowEmpty("blocks", List.of(), o -> o instanceof String);
@@ -72,8 +71,7 @@ public final class VeinConfig {
         STRIP_KEEP_BEDROCK = b.comment("Keep bedrock.").define("keep_bedrock", true);
         STRIP_MIN_Y = b.comment("Lowest Y strip clears (the bottom of the world if lower).")
                 .defineInRange("min_y", -2032, -2032, 2031);
-        // The top of the world by default: at 64, dirt and grass added to `remove` stayed, and the run
-        // reported "Stripped 0 blocks" with nothing to say why.
+        // The top of the world by default: with 64, dirt and grass in `remove` stayed, and nothing said why.
         STRIP_MAX_Y = b.comment("Highest Y strip clears (the top of the world if higher).",
                         "`strip <radius> <min_y> <max_y>` overrides both for one run.")
                 .defineInRange("max_y", 2031, -2032, 2031);
@@ -85,18 +83,18 @@ public final class VeinConfig {
 
     private VeinConfig() {}
 
-    private static Extra extra(ForgeConfigSpec.Builder b, int n, String ore, String raw, String filler,
-                               int minY, int maxY) {
+    private static Slot slot(ForgeConfigSpec.Builder b, int n, String ore, String raw, String filler,
+                             int minY, int maxY) {
         var vein = vein(b, "extra_" + n, "A new kind of large vein, off by default: shaped like the vanilla ones,"
                 + " made of the blocks below, between min_y and max_y.\nKept for older configs: a file in"
                 + " config/oreveintweaker/veins/ does the same, with no limit on their number and with every newer option.",
                 false, ore, raw, filler);
-        var extra = new Extra(vein,
+        var slot = new Slot(vein,
                 b.comment("Lowest Y of the vein.").defineInRange("min_y", minY, -2032, 2031),
                 b.comment("Highest Y of the vein. Veins thin out over the 20 blocks at each end, as vanilla ones do.")
                         .defineInRange("max_y", maxY, -2032, 2031));
         b.pop();
-        return extra;
+        return slot;
     }
 
     /** Leaves the builder inside the vein's section, so the caller can add keys before popping it. */
@@ -125,15 +123,15 @@ public final class VeinConfig {
                 blockId(b.comment("Block the ore sits in (a palette works here too)."), "filler", filler),
                 b.comment("Dimensions the vein generates in, by id, or [\"*\"] for every one.",
                                 "Empty = where vanilla makes its large veins (the Overworld).")
-                        .defineListAllowEmpty("dimensions", List.of(), o -> VeinRules.Bounds.valid(o, true)),
+                        .defineListAllowEmpty("dimensions", List.of(), VeinBounds::validDimension),
                 b.comment("Biomes the vein generates in, by id or #tag: [\"minecraft:desert\", \"#minecraft:is_badlands\"].",
                                 "Underground, the biome is the one F3 shows there (often a cave biome). Empty = every biome.")
-                        .defineListAllowEmpty("biomes", List.of(), o -> VeinRules.Bounds.valid(o, false)),
+                        .defineListAllowEmpty("biomes", List.of(), VeinBounds::validBiome),
                 b.comment("Biomes the vein never generates in, by id or #tag. Wins over `biomes`. Empty = none.")
-                        .defineListAllowEmpty("except_biomes", List.of(), o -> VeinRules.Bounds.valid(o, false)));
+                        .defineListAllowEmpty("except_biomes", List.of(), VeinBounds::validBiome));
     }
 
     private static ForgeConfigSpec.ConfigValue<String> blockId(ForgeConfigSpec.Builder b, String key, String def) {
-        return b.define(key, def, Palette::valid);
+        return b.define(key, def, Palette::isValid);
     }
 }

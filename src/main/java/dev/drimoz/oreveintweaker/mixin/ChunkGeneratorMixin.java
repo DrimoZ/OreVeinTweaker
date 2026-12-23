@@ -1,6 +1,6 @@
 package dev.drimoz.oreveintweaker.mixin;
 
-import dev.drimoz.oreveintweaker.VeinRules;
+import dev.drimoz.oreveintweaker.VeinPlacer;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -12,27 +12,31 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-// The veins that depend on the rock (match_rock, rocks). Vanilla asks shouldGenerateStructures once per
-// decoration step: at the start of UNDERGROUND_DECORATION, all the rock is there, the strata of other mods
-// (LOCAL_MODIFICATIONS) and vanilla's pockets of granite, andesite and tuff (UNDERGROUND_ORES). Before those,
-// a pocket went around the ores already placed and left stone ore in the middle of andesite. A registered
-// feature would need a registry, so the mod on the client too.
+/**
+ * The new veins that depend on the rock (match_rock, rocks...). They go in at the start of UNDERGROUND_DECORATION,
+ * once all the rock is there: the strata of other mods (LOCAL_MODIFICATIONS) and vanilla's pockets of granite,
+ * andesite and tuff (UNDERGROUND_ORES). A feature would do it too, but it has to be registered, and the mod would
+ * no longer be server-side only.
+ */
 @Mixin(ChunkGenerator.class)
 public abstract class ChunkGeneratorMixin {
-    // Chunks are decorated on several threads, each one chunk at a time.
+    /** The decoration step of the chunk that each worldgen thread is on. */
     @Unique
-    private static final ThreadLocal<int[]> oreveintweaker$step = ThreadLocal.withInitial(() -> new int[1]);
+    private static final ThreadLocal<Integer> oreveintweaker$step = ThreadLocal.withInitial(() -> 0);
 
     @Inject(method = "applyBiomeDecoration", at = @At("HEAD"))
-    private void oreveintweaker$start(WorldGenLevel level, ChunkAccess chunk, StructureManager structures, CallbackInfo ci) {
-        oreveintweaker$step.get()[0] = 0;
+    private void oreveintweaker$resetStep(WorldGenLevel level, ChunkAccess chunk, StructureManager structures, CallbackInfo ci) {
+        oreveintweaker$step.set(0);
     }
 
+    /** Vanilla makes this call exactly once per decoration step. */
     @Inject(method = "applyBiomeDecoration", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/StructureManager;shouldGenerateStructures()Z"))
-    private void oreveintweaker$veinsInRock(WorldGenLevel level, ChunkAccess chunk, StructureManager structures, CallbackInfo ci) {
-        if (oreveintweaker$step.get()[0]++ == GenerationStep.Decoration.UNDERGROUND_DECORATION.ordinal()) {
-            VeinRules.placeInRock(level, chunk, (ChunkGenerator) (Object) this, structures);
+    private void oreveintweaker$placeRockVeins(WorldGenLevel level, ChunkAccess chunk, StructureManager structures, CallbackInfo ci) {
+        int step = oreveintweaker$step.get();
+        oreveintweaker$step.set(step + 1);
+        if (step == GenerationStep.Decoration.UNDERGROUND_DECORATION.ordinal()) {
+            VeinPlacer.placeInRock(level, chunk, (ChunkGenerator) (Object) this, structures);
         }
     }
 }

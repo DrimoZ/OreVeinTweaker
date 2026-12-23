@@ -42,7 +42,7 @@ class RockMatchTest {
     void everyModsRockOfThatName() {
         var v = new RockMatch(List.of("mineralogy:marble", "quark:marble", "a:tin_ore", "a:marble_tin_ore"), id -> List.of(), List.of())
                 .variants("a:tin_ore").get("marble");
-        assertEquals(Set.of("mineralogy:marble", "quark:marble"), v.rock());
+        assertEquals(Set.of("mineralogy:marble", "quark:marble"), v.rocks());
     }
 
     @Test
