@@ -86,7 +86,7 @@ public final class DevTools {
         // Extra veins are sized on copper's half of the toggle: vs vanilla copper, they should read as `size`.
         var extras = VeinRules.extraNames();
         long[] extraHits = new long[extras.size()];
-        // How much of a vein zone the ribbons take (ridged < 0): what VeinRules.MASS_FILL is made of.
+        // How much of a vein zone the ribbons take (ridged < 0): what VeinMath.MASS_FILL is made of.
         long zone = 0, zoneRibbon = 0;
         for (int i = 0; i < samples; i++) {
             int x = random.nextInt(40_000) - 20_000;
@@ -131,10 +131,10 @@ public final class DevTools {
         LogUtils.getLogger().info(String.format(java.util.Locale.ROOT,
                 "[%s] ribbons (ridged < 0) fill %.5f of a vein zone (%d zone points), %.5f of the underground (%d points); MASS_FILL uses 0.7 x %.5f",
                 OreVeinTweaker.MOD_ID, zoneRibbon / (double) zone, zone, ribbon / (double) ribbonSamples, ribbonSamples,
-                VeinRules.MASS_FILL / 0.7));
+                VeinMath.VANILLA_FILL));
         for (int e = 0; e < extraHits.length; e++) {
             // In blocks: a ribbon vein fills MASS_FILL of its zone, a mass all of it.
-            double blocks = extraHits[e] / (double) copperVanilla / (VeinRules.extraFills(e) ? VeinRules.MASS_FILL : 1);
+            double blocks = extraHits[e] / (double) copperVanilla / (VeinMath.MASS_FILL / VeinRules.extraFilled(e));
             LogUtils.getLogger().info(String.format(java.util.Locale.ROOT, "[%s] %s volume vs vanilla copper: x%.2f",
                     OreVeinTweaker.MOD_ID, extras.get(e), blocks));
         }
@@ -154,6 +154,17 @@ public final class DevTools {
                 LogUtils.getLogger().info(String.format(java.util.Locale.ROOT, "[%s] %s places %.5f of its height range (%d points)",
                         OreVeinTweaker.MOD_ID, extras.get(e), hits / (double) n, n));
             }
+        }
+        checkExamples();
+        if (System.getenv("OVT_BENCH") != null) {
+            benchgen(event.getServer().createCommandSourceStack(), Integer.parseInt(System.getenv("OVT_BENCH")), 1000, 1000);
+            event.getServer().halt(false);
+            return;
+        }
+        if (System.getenv("OVT_HASH") != null) {
+            hashVeins(noises, state.oreRandom());
+            event.getServer().halt(false);
+            return;
         }
         if (System.getenv("OVT_FREQTEST") != null) {
             countZones(noises, state.oreRandom());
@@ -216,8 +227,79 @@ public final class DevTools {
     }
 
     /**
+     * Reads the _example files, their commented options turned on, and with OVT_WIKI=<folder> every example of the
+     * wiki that names its file in its first line (# config/oreveintweaker/veins/zinc.toml), with the parser the
+     * game uses: an example that no longer works is an error in the log.
+     */
+    private static void checkExamples() {
+        java.util.List<String> wrong = new java.util.ArrayList<>();
+        int[] read = {0};
+        VeinFiles.examples().forEach((folder, text) -> {
+            for (String t : new String[]{text, text.replaceAll("(?m)^# ([a-z_]+ = )", "$1")}) {
+                read[0]++;
+                String problem = VeinFiles.check("example", t, folder.equals("shapes"), VeinFiles.shapesForCheck());
+                if (problem != null) wrong.add(folder + "/_example.toml: " + problem);
+            }
+        });
+        String wiki = System.getenv("OVT_WIKI");
+        if (wiki != null) {
+            var block = java.util.regex.Pattern.compile("```toml\\r?\\n(# config/oreveintweaker/(veins|shapes)/([a-z0-9_]+)\\.toml.*?)```",
+                    java.util.regex.Pattern.DOTALL);
+            try (var pages = java.nio.file.Files.list(java.nio.file.Path.of(wiki))) {
+                for (var page : pages.filter(p -> p.toString().endsWith(".md")).sorted().toList()) {
+                    var shapes = VeinFiles.shapesForCheck();
+                    String md = java.nio.file.Files.readString(page);
+                    // Shapes first: a vein above its shape on the page is no mistake.
+                    for (boolean shape : new boolean[]{true, false}) {
+                        for (var m = block.matcher(md); m.find(); ) {
+                            if (m.group(2).equals("shapes") != shape) continue;
+                            read[0]++;
+                            String problem = VeinFiles.check(m.group(3), m.group(1), shape, shapes);
+                            if (problem != null) wrong.add(page.getFileName() + ", " + m.group(3) + ".toml: " + problem);
+                        }
+                    }
+                }
+            } catch (java.io.IOException e) {
+                wrong.add("cannot read " + wiki + ": " + e);
+            }
+        }
+        if (wrong.isEmpty()) LogUtils.getLogger().info("[{}] {} example files read, all right", OreVeinTweaker.MOD_ID, read[0]);
+        else LogUtils.getLogger().error("[{}] examples that do not work: {}", OreVeinTweaker.MOD_ID, String.join(" | ", wrong));
+    }
+
+    /**
+     * OVT_HASH=1: a fingerprint of the blocks each vein places, at a million fixed points of its heights. Run
+     * before and after a change of VeinRules on the same world seed: an equal line is a vein that did not move.
+     */
+    private static void hashVeins(VeinRules.VeinNoises noises, net.minecraft.world.level.levelgen.PositionalRandomFactory base) {
+        var extras = VeinRules.extraNames();
+        for (int e = 0; e < extras.size(); e++) {
+            RandomSource random = RandomSource.create(99);
+            int[] h = VeinRules.extraHeights(e);
+            long hash = 0, placed = 0, ore = 0;
+            for (int i = 0; i < 1_000_000; i++) {
+                BlockState b = VeinRules.extraPlaced(e, noises, base, random.nextInt(40_000) - 20_000,
+                        h[0] + random.nextInt(h[1] - h[0] + 1), random.nextInt(40_000) - 20_000);
+                hash = hash * 31 + (b == null ? 0 : BuiltInRegistries.BLOCK.getKey(b.getBlock()).hashCode());
+                if (b != null) placed++;
+                if (b != null && !VeinRules.extraFiller(e, b)) ore++;
+            }
+            LogUtils.getLogger().info("[{}] OVT_HASH {} {} placed={} ore={}", OreVeinTweaker.MOD_ID, extras.get(e), Long.toHexString(hash), placed, ore);
+            // The blocks skipped unread (VeinRules.Here), against the real test of each.
+            int[] sum = new int[3];
+            for (int c = 0; c < 150; c++) {
+                int[] s = VeinRules.extraSkipped(e, noises,
+                        new net.minecraft.world.level.ChunkPos(random.nextInt(4000) - 2000, random.nextInt(4000) - 2000));
+                for (int k = 0; k < 3; k++) sum[k] += s[k];
+            }
+            if (sum[2] > 0) LogUtils.getLogger().error("[{}] OVT_SKIP {} LOST {} blocks", OreVeinTweaker.MOD_ID, extras.get(e), sum[2]);
+            else LogUtils.getLogger().info("[{}] OVT_SKIP {} {}% of the blocks skipped, no block lost", OreVeinTweaker.MOD_ID, extras.get(e), 100L * sum[1] / sum[0]);
+        }
+    }
+
+    /**
      * How many separate vein zones (toggle >= a, copper's half) a 110-block band holds per 10 x 10 chunks,
-     * with the toggle read at k times the position: the table `frequency` is made of (VeinRules.ZONES). Then
+     * with the toggle read at k times the position: the table `frequency` is made of (VeinMath.ZONES). Then
      * the same count for each vein file, by its own test: the check of the reload's "veins per 10x10 chunks".
      * Counted on a 4-step grid by flood fill; zones cut by the box sides count as whole ones.
      */

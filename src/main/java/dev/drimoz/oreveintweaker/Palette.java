@@ -41,6 +41,13 @@ public final class Palette {
         return fallback;
     }
 
+    /** Each block of the list once. */
+    public java.util.Set<Block> blocks() {
+        java.util.Set<Block> out = new java.util.LinkedHashSet<>();
+        for (BlockState s : states) out.add(s.getBlock());
+        return out;
+    }
+
     public boolean has(BlockState state) {
         return java.util.Arrays.asList(states).contains(state);
     }

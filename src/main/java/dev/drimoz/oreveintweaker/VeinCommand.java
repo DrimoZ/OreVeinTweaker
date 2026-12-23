@@ -3,6 +3,7 @@ package dev.drimoz.oreveintweaker;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.TagsUpdatedEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
 
 import java.util.ArrayList;
@@ -22,6 +23,11 @@ final class VeinCommand {
                     lines.forEach(l -> ctx.getSource().sendSuccess(() -> Component.literal(l), false));
                     return lines.size();
                 })));
+    }
+
+    /** Block tags come with a world's datapacks, before its first chunk, and again at /reload: the rock options need them. */
+    static void onTags(TagsUpdatedEvent event) {
+        if (event.getUpdateCause() == TagsUpdatedEvent.UpdateCause.SERVER_DATA_LOAD) VeinRules.rebuild();
     }
 
     /** At start too: a dedicated server's owner reads the log, and may never run reload. */

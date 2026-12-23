@@ -27,12 +27,12 @@ public record VeinSizeToggle(DensityFunction vanilla) implements DensityFunction
 
     @Override
     public double minValue() {
-        return vanilla.minValue() - VeinRules.MAX_SHIFT;
+        return vanilla.minValue() - VeinMath.MAX_SHIFT;
     }
 
     @Override
     public double maxValue() {
-        return vanilla.maxValue() + VeinRules.MAX_SHIFT;
+        return vanilla.maxValue() + VeinMath.MAX_SHIFT;
     }
 
     // Never serialized: this function only exists inside a live NoiseChunk.
